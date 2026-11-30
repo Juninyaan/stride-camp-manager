@@ -517,29 +517,7 @@ export default function Home() {
           </article>
         </section>
 
-        <section className="dashboard-grid">
-          <article className="panel attendance-panel" id="insights">
-            <div className="panel-heading">
-              <div><h2>Attendance overview</h2><p>Present rate for your most recent session days</p></div>
-            </div>
-            <div className="chart-summary"><strong>{overallRate === null ? "—" : `${overallRate}%`}</strong><span className="chart-compared">overall present rate</span></div>
-            <div className="chart-wrap">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 12, right: 4, left: -24, bottom: 0 }}>
-                    <defs><linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5a806b" stopOpacity={0.22} /><stop offset="100%" stopColor="#5a806b" stopOpacity={0.01} /></linearGradient></defs>
-                    <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="4 5" />
-                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 12 }} dy={10} />
-                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 11 }} tickFormatter={(value: number) => `${value}%`} />
-                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #edf0eb", boxShadow: "0 8px 24px #28352b14", fontSize: 12 }} formatter={(value) => [`${value}%`, "Present"]} />
-                    <Area type="monotone" dataKey="attendance" stroke="#527b62" strokeWidth={2.5} fill="url(#attendanceFill)" activeDot={{ r: 5, strokeWidth: 0, fill: "#527b62" }} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : <div className="empty-state">No attendance recorded yet. Open a session in the schedule and mark who attended.</div>}
-            </div>
-            <div className="chart-legend"><span className="legend-dot" />Present rate{!client && <span className="chart-note">Sample data</span>}</div>
-          </article>
-
+        <section className="dashboard-grid" aria-label="Schedule and performance">
           <article className="panel schedule-panel" id="schedule">
             <div className="panel-heading">
               <div>
@@ -583,6 +561,28 @@ export default function Home() {
                 );
               })}
             </div>
+          </article>
+
+          <article className="panel attendance-panel" id="insights">
+            <div className="panel-heading">
+              <div><h2>Attendance overview</h2><p>Present rate for your most recent session days</p></div>
+            </div>
+            <div className="chart-summary"><strong>{overallRate === null ? "—" : `${overallRate}%`}</strong><span className="chart-compared">overall present rate</span></div>
+            <div className="chart-wrap">
+              {chartData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 12, right: 4, left: -24, bottom: 0 }}>
+                    <defs><linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5a806b" stopOpacity={0.22} /><stop offset="100%" stopColor="#5a806b" stopOpacity={0.01} /></linearGradient></defs>
+                    <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="4 5" />
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 12 }} dy={10} />
+                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 11 }} tickFormatter={(value: number) => `${value}%`} />
+                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #edf0eb", boxShadow: "0 8px 24px #28352b14", fontSize: 12 }} formatter={(value) => [`${value}%`, "Present"]} />
+                    <Area type="monotone" dataKey="attendance" stroke="#527b62" strokeWidth={2.5} fill="url(#attendanceFill)" activeDot={{ r: 5, strokeWidth: 0, fill: "#527b62" }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : <div className="empty-state">No attendance recorded yet. Open a session in the schedule and mark who attended.</div>}
+            </div>
+            <div className="chart-legend"><span className="legend-dot" />Present rate{!client && <span className="chart-note">Sample data</span>}</div>
           </article>
         </section>
 
@@ -631,7 +631,7 @@ export default function Home() {
 
         <section className="panel participants-panel" id="participants">
           <div className="panel-heading participants-heading">
-            <div><h2>Participants</h2><p>Athletes, their camps and payment status</p></div>
+            <div><h2>Athletes</h2><p>Participants, their camps and payment status</p></div>
             <div className="panel-actions">
               <label className="participant-search"><Search size={14} /><input aria-label="Search athletes" placeholder="Search athletes..." value={participantQuery} onChange={(event) => setParticipantQuery(event.target.value)} /></label>
               <button className="secondary-button" type="button" onClick={() => openModal({ type: "participant" })}><UserPlus size={16} />Add athlete</button>
