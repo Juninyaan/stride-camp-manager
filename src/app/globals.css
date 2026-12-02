@@ -572,3 +572,178 @@ a { color: inherit; text-decoration: none; }
   .camp-modal { padding: 18px 15px; }
   .form-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+.main-nav { gap: 0; }
+.nav-section { display: grid; gap: 4px; }
+.nav-section + .nav-section .nav-label { margin-top: 21px; }
+.nav-link[aria-current="page"] { box-shadow: inset 2px 0 #c3e1bf; }
+
+.create-menu { position: relative; }
+.create-menu > summary { list-style: none; }
+.create-menu > summary::-webkit-details-marker { display: none; }
+.create-menu-panel { width: 190px; position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: grid; gap: 3px; padding: 6px; border: 1px solid #e6eae4; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px #26352b1c; }
+.create-menu-panel a { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 7px; color: #4a554b; font-size: 12px; }
+.create-menu-panel a:hover, .create-menu-panel a:focus-visible { outline: none; background: #f1f5ef; color: #304f38; }
+.create-menu-panel a svg { color: #6d8b70; }
+
+.module-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.module-heading-copy { min-width: 0; }
+.module-eyebrow { margin: 0 0 8px; color: #718574; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+.module-heading h1 { margin: 0; color: #283129; font-size: clamp(26px, 2.5vw, 34px); font-weight: 650; letter-spacing: -1px; }
+.module-heading-copy > p:last-child { max-width: 620px; margin: 8px 0 0; color: #737e74; font-size: 13px; line-height: 1.55; }
+.module-heading-actions { display: flex; flex: none; align-items: center; gap: 9px; }
+.module-page .module-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 18px; }
+.module-list-panel { overflow: hidden; padding: 0; }
+.module-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px; border-bottom: 1px solid #eff1ed; }
+.module-toolbar .chip-row { margin: 0; }
+.schedule-camp-filter, .payment-camp-filter { min-width: 190px; margin: 0; }
+.module-empty-state { display: grid; justify-items: center; gap: 10px; padding: 54px 18px; line-height: 1.6; }
+.module-empty-state .text-link { margin-top: 3px; }
+.schedule-agenda { padding: 7px 18px 18px; }
+.schedule-day-group + .schedule-day-group { margin-top: 18px; }
+.schedule-day-group > h2 { margin: 12px 0 7px; color: #657267; font-size: 12px; font-weight: 650; }
+.schedule-agenda-list { border-top: 1px solid #eff1ed; }
+.schedule-agenda-item { min-height: 79px; display: grid; grid-template-columns: 102px minmax(0, 1fr) 145px 170px; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid #eff1ed; }
+.agenda-time { display: grid; gap: 4px; color: #4f5b50; font-size: 11px; }
+.agenda-time span { color: #8c958d; font-size: 10px; }
+.agenda-session-copy { min-width: 0; }
+.agenda-session-copy h3 { margin: 0; overflow: hidden; color: #364238; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-session-copy p { margin: 5px 0 0; color: #879087; font-size: 10px; }
+.agenda-session-meta { display: grid; justify-items: start; gap: 6px; color: #818a82; font-size: 10px; }
+.agenda-open-link { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; color: #55755c; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.agenda-open-link:hover { color: #304f38; }
+.schedule-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.planner-modal, .crew-modal { max-height: calc(100vh - 40px); overflow-y: auto; }
+.planner-fieldset { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.planner-fieldset legend { margin-bottom: 2px; color: #566057; font-size: 10px; font-weight: 600; }
+.planner-camp-option span { display: grid; gap: 3px; }
+.planner-camp-option small { color: #929a92; font-size: 9px; }
+.trainer-panel { overflow: hidden; padding: 0; }
+.trainer-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 20px; border-bottom: 1px solid #eff1ed; }
+.trainer-panel-heading h2 { margin: 0; color: #354137; font-size: 14px; font-weight: 650; }
+.trainer-panel-heading p { margin: 5px 0 0; color: #879087; font-size: 10px; }
+.trainer-panel-heading > span { flex: none; padding: 5px 9px; border-radius: 20px; background: #edf4eb; color: #5c7a5f; font-size: 9px; font-weight: 650; }
+.trainer-list { padding: 0 20px; }
+.trainer-row { min-height: 73px; display: grid; grid-template-columns: 38px minmax(0, 1fr) 75px auto; align-items: center; gap: 12px; border-bottom: 1px solid #eff1ed; }
+.trainer-row:last-child { border-bottom: 0; }
+.trainer-avatar { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 50%; background: #e9f2e7; color: #527558; font-size: 10px; font-weight: 700; }
+.trainer-copy { display: grid; gap: 5px; min-width: 0; }
+.trainer-copy strong { overflow: hidden; color: #414d43; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.trainer-copy span { overflow: hidden; color: #879087; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.trainer-status { justify-self: start; color: #a17858; font-size: 9px; font-weight: 650; }
+.trainer-status-active { color: #648267; }
+.trainer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.trainer-actions .icon-button { width: 30px; height: 30px; }
+.trainer-row-inactive .trainer-avatar { background: #f0f1ee; color: #8e958d; }
+.trainer-row-inactive .trainer-copy strong { color: #818982; }
+.optional-label { color: #969e96; font-size: 9px; font-weight: 400; }
+.staff-crew { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: #788579; font-size: 9px; }
+.staff-crew strong { color: #586d5a; font-weight: 650; }
+.staff-unassigned { color: #a17858; }
+.staff-edit-button { min-height: 29px; padding: 0 9px; border: 1px solid #e3e8e1; border-radius: 6px; background: #fff; color: #55755c; font-size: 9px; font-weight: 650; }
+.staff-edit-button:hover { background: #f1f5ef; }
+.schedule-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.planner-help { margin: 0; color: #7e897f; font-size: 10px; line-height: 1.5; }
+.planner-camp-list { display: grid; gap: 4px; max-height: 190px; overflow-y: auto; padding: 7px; border: 1px solid #e4e9e2; border-radius: 8px; }
+.camp-form .planner-camp-option { display: flex; align-items: center; gap: 9px; padding: 6px; border-radius: 5px; color: #536054; font-size: 10px; font-weight: 500; }
+.camp-form .planner-camp-option:hover { background: #f5f7f4; }
+.camp-form .planner-camp-option input { width: 15px; height: 15px; flex: none; margin: 0; accent-color: #638366; }
+.planner-weekdays { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.camp-form .planner-weekday { display: flex; align-items: center; gap: 6px; padding: 5px 3px; color: #627063; font-size: 9px; font-weight: 500; }
+.camp-form .planner-weekday input { width: 14px; height: 14px; flex: none; margin: 0; accent-color: #638366; }
+.staff-picker-list { display: grid; gap: 5px; max-height: 200px; overflow-y: auto; }
+.camp-form .staff-picker-option { display: flex; align-items: center; gap: 9px; padding: 7px; border: 1px solid #edf0eb; border-radius: 7px; font-size: 10px; font-weight: 500; }
+.camp-form .staff-picker-option input { width: 15px; height: 15px; flex: none; margin: 0; accent-color: #638366; }
+.staff-conflict-note { margin: 0; padding: 9px; border-radius: 7px; background: #fbf5e8; color: #8d7447; font-size: 10px; line-height: 1.5; }
+.payment-toolbar { align-items: flex-start; flex-direction: column; }
+.module-toolbar-filters { width: 100%; display: flex; align-items: flex-end; gap: 12px; }
+.payment-search { width: min(100%, 380px); min-height: 34px; }
+.payment-camp-filter { width: min(100%, 240px); }
+.module-payments-table { min-width: 850px; }
+.payment-athlete-link { color: #405542; font-weight: 650; }
+.payment-athlete-link:hover { color: #2f5a3b; text-decoration: underline; text-underline-offset: 3px; }
+.payment-review-link { display: inline-flex; align-items: center; gap: 4px; }
+
+.overview-page .module-heading { margin-bottom: 22px; }
+.overview-stats { margin-bottom: 18px; }
+.overview-primary-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, .65fr); align-items: stretch; gap: 16px; margin-bottom: 28px; }
+.overview-agenda, .overview-attention { min-width: 0; padding: 20px; }
+.overview-agenda .panel-heading, .overview-attention .panel-heading { align-items: center; margin-bottom: 12px; }
+.overview-agenda .panel-heading h2, .overview-attention .panel-heading h2 { font-size: 16px; }
+.overview-agenda .panel-heading p, .overview-attention .panel-heading p { font-size: 11px; }
+.overview-session-list { display: grid; }
+.overview-session-row { min-height: 65px; display: grid; grid-template-columns: 72px 3px minmax(0, 1fr) auto; align-items: center; gap: 12px; border-bottom: 1px solid #eff1ed; }
+.overview-session-row:last-child { border-bottom: 0; }
+.overview-session-date { display: grid; gap: 4px; color: #526052; font-size: 10px; }
+.overview-session-date span { color: #929a92; font-size: 9px; }
+.overview-session-copy { display: grid; gap: 4px; min-width: 0; }
+.overview-session-copy strong { overflow: hidden; color: #414d43; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.overview-session-copy span { overflow: hidden; color: #899289; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.overview-attention { background: linear-gradient(145deg, #fff 0%, #fbfcfa 100%); }
+.attention-list { display: grid; }
+.attention-link { min-height: 67px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 18px; align-items: center; gap: 10px; border-top: 1px solid #eff1ed; }
+.attention-link > span:nth-child(2) { display: grid; gap: 4px; }
+.attention-link strong { color: #4b574c; font-size: 11px; font-weight: 650; }
+.attention-link small { color: #929a92; font-size: 9px; }
+.attention-link > svg { color: #879287; }
+.attention-link:hover strong, .attention-link:hover > svg { color: #3e7048; }
+.attention-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; }
+.attention-icon-payment { background: #f7f2df; color: #aa9351; }
+.attention-icon-camp { background: #f0edf8; color: #8375a7; }
+.attention-icon-schedule { background: #e9f2e7; color: #55785b; }
+.overview-modules { margin-bottom: 25px; }
+.camp-header-actions, .athlete-header-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; }
+.section-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.section-title-row h2 { margin: 0; color: #303c32; font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+.section-title-row p:last-child { margin: 5px 0 0; color: #899289; font-size: 11px; }
+.section-title-row .module-eyebrow { margin-bottom: 6px; }
+.module-launch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.module-launch-card { min-width: 0; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 17px 18px; border: 1px solid #e8ebe6; border-radius: 11px; background: #fff; transition: border-color .16s, box-shadow .16s, transform .16s; }
+.module-launch-card:hover { transform: translateY(-1px); border-color: #cbd9c8; box-shadow: 0 5px 15px #27352b0b; }
+.module-launch-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; }
+.module-launch-copy { display: grid; gap: 4px; min-width: 0; }
+.module-launch-copy strong { color: #354137; font-size: 12px; font-weight: 650; }
+.module-launch-copy span { color: #8b948b; font-size: 10px; line-height: 1.45; }
+.module-launch-meta { display: inline-flex; align-items: center; gap: 7px; color: #6d7f6d; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.module-launch-meta svg { color: #879287; }
+
+@media (max-width: 1100px) {
+  .schedule-agenda-item { grid-template-columns: 100px minmax(0, 1fr) 125px; }
+  .schedule-item-actions { grid-column: 2 / -1; justify-content: flex-start; }
+}
+@media (max-width: 860px) {
+  .overview-primary-grid { grid-template-columns: minmax(0, 1fr); }
+  .module-page .module-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .module-heading { align-items: flex-start; }
+}
+@media (max-width: 560px) {
+  .module-heading { flex-direction: column; gap: 15px; margin-bottom: 19px; }
+  .module-heading-actions { width: 100%; flex-wrap: wrap; }
+  .module-heading-actions > * { flex: 1; }
+  .overview-primary-grid { gap: 10px; }
+  .overview-agenda, .overview-attention { padding: 15px 12px; }
+  .overview-session-row { grid-template-columns: 58px 3px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
+  .overview-session-row .session-action { grid-column: 3; justify-self: start; }
+  .module-launch-grid { grid-template-columns: minmax(0, 1fr); }
+  .module-launch-card { grid-template-columns: 36px minmax(0, 1fr); padding: 14px; }
+  .module-launch-meta { grid-column: 2; }
+  .module-page .module-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .module-toolbar { align-items: stretch; flex-direction: column; padding: 13px 12px; }
+  .module-toolbar .chip-row { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  .schedule-camp-filter, .payment-search, .payment-camp-filter { width: 100%; min-width: 0; }
+  .module-toolbar-filters { align-items: stretch; flex-direction: column; }
+  .schedule-agenda { padding-right: 12px; padding-left: 12px; }
+  .schedule-agenda-item { grid-template-columns: 68px minmax(0, 1fr); gap: 8px 12px; }
+  .agenda-session-meta { grid-column: 2; display: flex; align-items: center; gap: 9px; }
+  .schedule-item-actions { grid-column: 2; justify-content: flex-start; }
+  .camp-header-actions, .athlete-header-actions { flex-wrap: wrap; }
+  .schedule-header-actions { width: 100%; justify-content: stretch; }
+  .schedule-header-actions > * { flex: 1; }
+  .trainer-panel-heading { align-items: flex-start; padding: 14px 12px; }
+  .trainer-list { padding: 0 12px; }
+  .trainer-row { grid-template-columns: 35px minmax(0, 1fr) auto; gap: 9px; padding: 10px 0; }
+  .trainer-status { grid-column: 2; grid-row: 2; }
+  .trainer-actions { grid-column: 3; grid-row: 1 / span 2; }
+  .trainer-actions .small-button { padding: 0 7px; font-size: 9px; }
+  .planner-weekdays { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

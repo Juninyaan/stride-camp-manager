@@ -37,6 +37,14 @@ test("a single period clears optional athlete fields without changing required f
   assert.equal(parseParticipantCsv(`${headers}\n,.,B,,,,active,unpaid`)[0].first_name, ".");
 });
 
+test("athlete CSV accepts a blank or period surname while keeping the surname header", () => {
+  const [blankSurname] = parseParticipantCsv(`${headers}\n,Aminath,,,,,active,unpaid`);
+  const [periodSurname] = parseParticipantCsv(`${headers}\n,Hamdhoon,.,,,,active,unpaid`);
+  assert.equal(blankSurname.last_name, "");
+  assert.equal(periodSurname.last_name, "");
+  assert.throws(() => parseParticipantCsv("id,first_name,email,guardian_name,guardian_email,active,paid\n,Aminath,,,,active,unpaid"), /CSV headers must include/);
+});
+
 test("phone column is optional for old templates and preserves formatted numbers", () => {
   const [oldRow] = parseParticipantCsv(`${headers}\n,A,B,,,,active,unpaid`);
   assert.equal(Object.hasOwn(oldRow, "phone"), false);

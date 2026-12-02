@@ -57,6 +57,19 @@ export type CampSession = {
   status: SessionStatus;
   cancelReason: string;
 };
+export type Trainer = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  active: boolean;
+};
+export type SessionTrainerRole = "leader" | "helper";
+export type SessionTrainer = {
+  sessionId: string;
+  trainerId: string;
+  role: SessionTrainerRole;
+};
 export type AttendanceRecord = { sessionId: string; participantId: string; status: AttendanceStatus };
 export type VitalRecord = {
   id: string;
@@ -81,6 +94,8 @@ export type CampData = {
   participants: Participant[];
   registrations: Registration[];
   sessions: CampSession[];
+  trainers: Trainer[];
+  sessionTrainers: SessionTrainer[];
   attendance: AttendanceRecord[];
   vitals: VitalRecord[];
 };
@@ -146,7 +161,7 @@ export function sortSessions(list: CampSession[]) {
 }
 
 export function fullName(person: { firstName: string; lastName: string }) {
-  return `${person.firstName} ${person.lastName}`;
+  return [person.firstName.trim(), person.lastName.trim()].filter(Boolean).join(" ");
 }
 
 export function initialsOf(person: { firstName: string; lastName: string }) {
@@ -272,16 +287,18 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
   const expiry = await client.rpc("expire_overdue_registrations");
   if (expiry.error) throw new Error(describeLoadError(expiry.error.message));
 
-  const [campResult, participantResult, registrationResult, sessionResult, attendanceResult, vitalResult] = await Promise.all([
+  const [campResult, participantResult, registrationResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult] = await Promise.all([
     client.from("camps").select("id, name, location, start_date, end_date, age_group, capacity, price, next_camp_id, rolled_over_at").order("start_date", { ascending: true }),
     client.from("participants").select("id, first_name, last_name, email, phone, guardian_name, guardian_email, date_of_birth, blood_type, allergies, medical_conditions, medications, emergency_contact_name, emergency_contact_phone, medical_notes").order("created_at", { ascending: false }),
     client.from("camp_registrations").select("id, camp_id, participant_id, status, payment_status, amount, paid_at, expires_on, payment_method, payment_reference"),
     client.from("sessions").select("id, camp_id, title, starts_at, ends_at, status, cancel_reason").order("starts_at", { ascending: true }),
+    client.from("trainers").select("id, name, email, phone, active").order("name", { ascending: true }),
+    client.from("session_trainers").select("session_id, trainer_id, role"),
     client.from("attendance").select("session_id, participant_id, status"),
     client.from("participant_vitals").select("id, participant_id, recorded_on, height_cm, weight_kg, bmi, body_fat_pct, waist_cm, hip_cm, chest_cm, arm_cm, thigh_cm, resting_heart_rate, systolic, diastolic, notes").order("recorded_on", { ascending: false }),
   ]);
 
-  const failed = [campResult, participantResult, registrationResult, sessionResult, attendanceResult, vitalResult].find((result) => result.error);
+  const failed = [campResult, participantResult, registrationResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult].find((result) => result.error);
   if (failed?.error) throw new Error(describeLoadError(failed.error.message));
 
   const optionalNumber = (value: unknown) => (value === null || value === undefined ? null : Number(value));
@@ -316,6 +333,12 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
         status: row.status === "cancelled" ? "cancelled" : "scheduled", cancelReason: row.cancel_reason ?? "",
       };
     }),
+    trainers: (trainerResult.data ?? []).map((row) => ({
+      id: row.id, name: row.name, email: row.email ?? "", phone: row.phone ?? "", active: row.active,
+    })),
+    sessionTrainers: (sessionTrainerResult.data ?? []).map((row) => ({
+      sessionId: row.session_id, trainerId: row.trainer_id, role: row.role as SessionTrainerRole,
+    })),
     attendance: (attendanceResult.data ?? []).map((row) => ({
       sessionId: row.session_id, participantId: row.participant_id, status: row.status,
     })),
@@ -368,6 +391,50 @@ export async function insertSessions(
   }))).select("id");
   if (error || !data) return { sessions: [], error: error?.message ?? "No sessions were saved" };
   return { sessions: data.map((row, index) => ({ id: row.id, campId, status: "scheduled" as const, cancelReason: "", ...items[index] })), error: "" };
+}
+
+export async function insertScheduleSessions(
+  client: SupabaseClient | null,
+  items: { campId: string; title: string; date: string; startTime: string; endTime: string }[],
+): Promise<{ sessions: CampSession[]; error: string }> {
+  if (!items.length) return { sessions: [], error: "" };
+  if (!client) {
+    return {
+      sessions: items.map((item) => ({
+        ...item, id: crypto.randomUUID(), status: "scheduled", cancelReason: "",
+      })),
+      error: "",
+    };
+  }
+
+  const { data, error } = await client.from("sessions").insert(items.map((item) => ({
+    camp_id: item.campId,
+    title: item.title,
+    starts_at: toIso(item.date, item.startTime),
+    ends_at: toIso(item.date, item.endTime),
+  }))).select("id");
+  if (error || !data) return { sessions: [], error: error?.message ?? "No sessions were saved" };
+  return {
+    sessions: data.map((row, index) => ({
+      ...items[index], id: row.id, status: "scheduled", cancelReason: "",
+    })),
+    error: "",
+  };
+}
+
+export async function saveSessionStaffing(
+  client: SupabaseClient | null,
+  sessionIds: string[],
+  assignments: SessionTrainer[],
+): Promise<string> {
+  if (!client) return "";
+  const { error } = await client.rpc("save_session_staffing", {
+    p_session_ids: sessionIds,
+    p_assignments: assignments.map(({ sessionId, trainerId, role }) => ({
+      session_id: sessionId, trainer_id: trainerId, role,
+    })),
+  });
+  return error?.message ?? "";
 }
 
 export async function saveAttendanceFor(
@@ -436,6 +503,24 @@ export function seedData(): CampData {
     ...baseSessions.map((item) => ({ ...item, status: "scheduled" as const, cancelReason: "" })),
     { id: "demo-s-6", campId: "demo-camp-1", title: "Fitness circuits", date: "2026-10-21", startTime: "09:00", endTime: "10:30", status: "cancelled", cancelReason: "Heavy rain" },
   ];
+  const trainers: Trainer[] = [
+    { id: "demo-tr-1", name: "Alex Morgan", email: "alex@example.com", phone: "", active: true },
+    { id: "demo-tr-2", name: "Jamie Rivera", email: "jamie@example.com", phone: "", active: true },
+    { id: "demo-tr-3", name: "Taylor Chen", email: "taylor@example.com", phone: "", active: true },
+    { id: "demo-tr-4", name: "Sam Patel", email: "sam@example.com", phone: "", active: true },
+  ];
+  const sessionTrainers: SessionTrainer[] = [
+    { sessionId: "demo-s-1", trainerId: "demo-tr-1", role: "leader" },
+    { sessionId: "demo-s-1", trainerId: "demo-tr-2", role: "helper" },
+    { sessionId: "demo-s-2", trainerId: "demo-tr-2", role: "leader" },
+    { sessionId: "demo-s-2", trainerId: "demo-tr-1", role: "helper" },
+    { sessionId: "demo-s-3", trainerId: "demo-tr-3", role: "leader" },
+    { sessionId: "demo-s-3", trainerId: "demo-tr-4", role: "helper" },
+    { sessionId: "demo-s-4", trainerId: "demo-tr-4", role: "leader" },
+    { sessionId: "demo-s-4", trainerId: "demo-tr-3", role: "helper" },
+    { sessionId: "demo-s-5", trainerId: "demo-tr-1", role: "leader" },
+    { sessionId: "demo-s-5", trainerId: "demo-tr-3", role: "helper" },
+  ];
   const campFourAthletes = plan.filter(([, campId]) => campId === "demo-camp-4").map(([participantId]) => participantId);
   const attendance: AttendanceRecord[] = pastDays.flatMap((_, day) =>
     campFourAthletes.map((participantId, index) => {
@@ -448,5 +533,5 @@ export function seedData(): CampData {
     { id: "demo-v-2", participantId: "demo-p-1", recordedOn: "2026-10-05", heightCm: 151.5, weightKg: 45, bmi: 19.6, bodyFatPct: 20.4, waistCm: 61, hipCm: 76, chestCm: 70, armCm: 20, thighCm: 41, restingHeartRate: 76, systolic: 110, diastolic: 70, notes: "" },
     { id: "demo-v-1", participantId: "demo-p-1", recordedOn: "2026-09-01", heightCm: 150, weightKg: 46, bmi: 20.4, bodyFatPct: 21.8, waistCm: 62, hipCm: 77, chestCm: 71, armCm: 21, thighCm: 42, restingHeartRate: 80, systolic: 112, diastolic: 72, notes: "Baseline" },
   ];
-  return { camps, participants, registrations, sessions, attendance, vitals };
+  return { camps, participants, registrations, sessions, trainers, sessionTrainers, attendance, vitals };
 }

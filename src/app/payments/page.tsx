@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowRight, CreditCard, ExternalLink, Users } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { ModuleHeading } from "@/components/module-heading";
+import {
+  formatDateYear,
+  formatMoney,
+  fullName,
+  localDate,
+  registrationView,
+  withExpiry,
+  type Registration,
+} from "@/lib/camp-model";
+import { useCampWorkspace } from "@/lib/use-camp-workspace";
+
+type PaymentFilter = "all" | "due" | "paid" | "waitlisted" | "inactive";
+
+const filters: { value: PaymentFilter; label: string }[] = [
+  { value: "all", label: "All registrations" },
+  { value: "due", label: "Payment due" },
+  { value: "paid", label: "Paid" },
+  { value: "waitlisted", label: "Waitlisted" },
+  { value: "inactive", label: "Inactive" },
+];
+
+function matchesFilter(registration: Registration, filter: PaymentFilter) {
+  if (filter === "all") return true;
+  if (filter === "due") return registration.status !== "withdrawn" && registration.paymentStatus !== "paid";
+  if (filter === "paid") return registration.status !== "withdrawn" && registration.paymentStatus === "paid";
+  if (filter === "waitlisted") return registration.status === "waitlisted";
+  return registration.status === "withdrawn";
+}
+
+export default function PaymentsPage() {
+  const { data, loading, error } = useCampWorkspace();
+  const [filter, setFilter] = useState<PaymentFilter>("all");
+  const [campFilter, setCampFilter] = useState("");
+  const [query, setQuery] = useState("");
+  const today = localDate();
+
+  const registrations = data.registrations.map((registration) => withExpiry(registration, today));
+  const campById = new Map(data.camps.map((camp) => [camp.id, camp]));
+  const athleteById = new Map(data.participants.map((athlete) => [athlete.id, athlete]));
+  const due = registrations.filter((registration) => matchesFilter(registration, "due"));
+  const paid = registrations.filter((registration) => matchesFilter(registration, "paid"));
+  const waitlisted = registrations.filter((registration) => registration.status === "waitlisted");
+  const dueTotal = due.reduce((total, registration) => total + registration.amount, 0);
+  const search = query.trim().toLowerCase();
+  const visible = registrations.filter((registration) => {
+    const camp = campById.get(registration.campId);
+    const athlete = athleteById.get(registration.participantId);
+    const name = athlete ? fullName(athlete) : "";
+    return matchesFilter(registration, filter)
+      && (!campFilter || registration.campId === campFilter)
+      && (!search || `${name} ${camp?.name ?? ""}`.toLowerCase().includes(search));
+  });
+
+  return (
+    <AppShell active="payments" breadcrumb="Payments" campCount={data.camps.length} athleteCount={data.participants.length}>
+      <div className="dashboard-content module-page">
+        <ModuleHeading
+          eyebrow="OPERATIONS"
+          title="Payments & registrations"
+          description="Review enrollment and payment status. Record or update a payment from the athlete’s record."
+          actions={<Link className="secondary-button" href="/camps"><Users size={16} />Open camps</Link>}
+        />
+
+        {error && <p className="camp-alert" role="alert">{error}</p>}
+        {loading && <p className="camp-alert camp-alert-info" role="status">Loading registrations…</p>}
+
+        <section className="stats-grid module-stats" aria-label="Payment summary">
+          <article className="stat-card">
+            <div className="stat-top"><span>Payment follow-up</span><span className="stat-icon stat-icon-yellow"><CreditCard size={17} /></span></div>
+            <div className="stat-value">{due.length}</div>
+            <p className="stat-foot">{formatMoney(dueTotal)} outstanding</p>
+          </article>
+          <article className="stat-card">
+            <div className="stat-top"><span>Paid registrations</span><span className="stat-icon stat-icon-mint"><CreditCard size={17} /></span></div>
+            <div className="stat-value">{paid.length}</div>
+            <p className="stat-foot">Current and completed camps</p>
+          </article>
+          <article className="stat-card">
+            <div className="stat-top"><span>Waitlisted</span><span className="stat-icon stat-icon-lavender"><Users size={17} /></span></div>
+            <div className="stat-value">{waitlisted.length}</div>
+            <p className="stat-foot">Across all camps</p>
+          </article>
+        </section>
+
+        <section className="panel module-list-panel">
+          <div className="module-toolbar payment-toolbar">
+            <div className="chip-row" role="group" aria-label="Filter registrations">
+              {filters.map((option) => {
+                const count = registrations.filter((registration) => matchesFilter(registration, option.value)).length;
+                return (
+                  <button
+                    aria-pressed={filter === option.value}
+                    className={`chip ${filter === option.value ? "chip-active" : ""}`}
+                    key={option.value}
+                    onClick={() => setFilter(option.value)}
+                    type="button"
+                  >
+                    {option.label}<span>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="module-toolbar-filters">
+              <label className="participant-search payment-search"><span className="sr-only">Search registrations</span><input aria-label="Search athletes or camps" onChange={(event) => setQuery(event.target.value)} placeholder="Search athletes or camps..." value={query} /></label>
+              <label className="filter-select payment-camp-filter">
+                <span>Camp</span>
+                <select value={campFilter} onChange={(event) => setCampFilter(event.target.value)}>
+                  <option value="">All camps</option>
+                  {data.camps.map((camp) => <option key={camp.id} value={camp.id}>{camp.name}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {visible.length === 0 ? (
+            <div className="empty-state module-empty-state">
+              {loading ? "Loading registrations…" : registrations.length === 0 ? "No registrations yet. Add athletes to a camp to start tracking enrollment and payments." : "No registrations match these filters."}
+              {!loading && registrations.length === 0 && <Link className="text-link" href="/camps">Open camps <ArrowRight size={15} /></Link>}
+            </div>
+          ) : (
+            <div className="participant-table-wrap">
+              <table className="participant-table payments-table module-payments-table">
+                <thead>
+                  <tr><th>ATHLETE</th><th>CAMP</th><th>REGISTRATION</th><th>PAYMENT</th><th>AMOUNT</th><th><span className="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                  {visible.map((registration) => {
+                    const camp = campById.get(registration.campId);
+                    const athlete = athleteById.get(registration.participantId);
+                    if (!camp || !athlete) return null;
+                    const payment = registrationView(registration, camp, today);
+                    const detailHref = `/participants?id=${athlete.id}&camp=${camp.id}#camps-payments`;
+                    return (
+                      <tr key={registration.id}>
+                        <td><Link className="payment-athlete-link" href={detailHref}>{fullName(athlete)}</Link></td>
+                        <td><Link className="inline-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link></td>
+                        <td><span className={`pay-badge ${registration.status === "withdrawn" ? "pay-expired" : registration.status === "waitlisted" ? "pay-waitlisted" : registration.status === "pending" ? "pay-unpaid" : "pay-paid"}`}>{registration.status === "withdrawn" ? "Inactive" : registration.status === "waitlisted" ? "Waitlisted" : registration.status === "pending" ? "Pending" : "Registered"}</span></td>
+                        <td><span className={`pay-badge ${payment.cls}`}>{payment.label}</span><span className="cell-sub">{payment.detail}{registration.paidOn && registration.paymentStatus === "paid" ? ` · paid ${formatDateYear(registration.paidOn)}` : ""}</span></td>
+                        <td>{registration.amount > 0 ? formatMoney(registration.amount) : "Free"}</td>
+                        <td><Link className="row-edit payment-review-link" href={detailHref}>Review <ExternalLink size={13} /></Link></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="panel-footer"><span>Showing {visible.length} of {registrations.length} registrations</span></div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}

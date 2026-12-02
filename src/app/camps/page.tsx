@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
+import { ModuleHeading } from "@/components/module-heading";
 import { SessionImport } from "@/components/session-import";
 import { Activity, Ban, CalendarDays, Check, Clock3, Copy, MapPin, Plus, RotateCcw, Tag, Users, X } from "lucide-react";
 import {
@@ -160,6 +161,31 @@ function CampRoster() {
     setFilter("all");
     setNotice("");
     window.history.replaceState(null, "", `/camps?id=${id}`);
+  }
+
+  async function deleteCamp(camp: Camp) {
+    if (!window.confirm(`Delete “${camp.name}”? Its sessions, registrations, payments, and attendance will also be removed.`)) return;
+    setPageError("");
+    setNotice("");
+    if (liveClient) {
+      setSaving(true);
+      const { error } = await liveClient.from("camps").delete().eq("id", camp.id);
+      if (error) {
+        setPageError(`Could not delete camp: ${error.message}`);
+        setSaving(false);
+        return;
+      }
+    }
+
+    const removedSessions = new Set(sessions.filter((item) => item.campId === camp.id).map((item) => item.id));
+    setCamps((current) => current.filter((item) => item.id !== camp.id));
+    setRegistrations((current) => current.filter((item) => item.campId !== camp.id));
+    setSessions((current) => current.filter((item) => item.campId !== camp.id));
+    setAttendance((current) => current.filter((item) => !removedSessions.has(item.sessionId)));
+    setSelectedId((current) => current === camp.id ? "" : current);
+    if (searchParams.get("id") === camp.id) window.history.replaceState(null, "", "/camps");
+    setNotice("Camp deleted.");
+    setSaving(false);
   }
 
   async function setSuccessor(camp: Camp, nextCampId: string) {
@@ -371,7 +397,7 @@ function CampRoster() {
         email: String(form.get("email") ?? "").trim(), phone: String(form.get("phone") ?? "").trim(),
         guardianName: String(form.get("guardianName") ?? "").trim(), guardianEmail: String(form.get("guardianEmail") ?? "").trim(),
       };
-      if (!values.firstName || !values.lastName) { setFormError("First and last names are required."); setSaving(false); return; }
+      if (!values.firstName) { setFormError("A first name is required."); setSaving(false); return; }
       let id = crypto.randomUUID();
       if (liveClient) {
         const { data, error } = await liveClient.from("participants").insert({
@@ -427,7 +453,7 @@ function CampRoster() {
       guardianName: String(form.get("guardianName") ?? "").trim(), guardianEmail: String(form.get("guardianEmail") ?? "").trim(),
       dateOfBirth: String(form.get("dateOfBirth") ?? ""),
     };
-    if (!values.firstName || !values.lastName) { setFormError("First and last names are required."); return; }
+    if (!values.firstName) { setFormError("A first name is required."); return; }
     setSaving(true); setFormError("");
     if (liveClient) {
       const { error } = await liveClient.from("participants").update({
@@ -437,7 +463,7 @@ function CampRoster() {
       if (error) { setFormError(`Could not update athlete: ${error.message}`); setSaving(false); return; }
     }
     setParticipants((current) => current.map((item) => item.id === person.id ? { ...item, ...values } : item));
-    setSaving(false); setNotice(`Updated ${values.firstName} ${values.lastName}.`); closeModal();
+    setSaving(false); setNotice(`Updated ${fullName(values)}.`); closeModal();
   }
 
   async function moveSession(target: CampSession, day: string) {
@@ -639,14 +665,17 @@ function CampRoster() {
   return (
     <AppShell active="camps" breadcrumb="Camps" campCount={camps.length} athleteCount={participants.length}>
       <div className="dashboard-content">
-        <section className="welcome-row">
-          <div>
-            <div className="eyebrow"><span className="live-dot" />{client ? "CONNECTED · PRIVATE TO YOUR ACCOUNT" : "DEMO MODE · SAMPLE DATA"}</div>
-            <h1>Camps</h1>
-            <p>Choose a camp to see its athletes, payments and sessions.</p>
-          </div>
-          <Link className="secondary-button" href="/">Back to overview</Link>
-        </section>
+        <ModuleHeading
+          eyebrow="PROGRAMS"
+          title="Camps"
+          description="Manage programs, rosters, registrations, and camp schedules."
+          actions={
+            <>
+              <Link className="secondary-button" href="/schedule">Open schedule</Link>
+              <Link className="primary-button" href="/?new=camp"><Plus size={16} />New camp</Link>
+            </>
+          }
+        />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
         {notice && <p className="camp-alert camp-alert-info" role="status">{notice}</p>}
@@ -655,7 +684,7 @@ function CampRoster() {
         <div className="athlete-layout">
           <aside className="panel athlete-list-panel" aria-label="Camps">
             <div className="athlete-list athlete-list-tall">
-              {orderedCamps.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : "No camps yet. Create one on the overview page."}</div>}
+              {orderedCamps.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : "No camps yet. Use New camp to create your first program."}</div>}
               {orderedCamps.map((camp) => {
                 const paid = regs.filter((item) => item.campId === camp.id && item.status === "registered").length;
                 return (
@@ -672,7 +701,7 @@ function CampRoster() {
 
           <div className="athlete-detail">
             {!selected ? (
-              <div className="panel"><div className="empty-state">Create a camp on the overview page to see its athletes here.</div></div>
+              <div className="panel"><div className="empty-state">Create a camp to start managing its schedule and roster.</div></div>
             ) : (
               <>
                 <section className="panel athlete-header">
@@ -685,7 +714,11 @@ function CampRoster() {
                       <span><Users size={13} />{selected.ageGroup}</span>
                     </p>
                   </div>
-                  <Link className="secondary-button" href={`/participants?camp=${selected.id}`}>Open in athlete records</Link>
+                  <div className="camp-header-actions">
+                    <Link className="secondary-button" href={`/participants?camp=${selected.id}`}>Open in athlete records</Link>
+                    <Link className="secondary-button" href={`/?editCamp=${selected.id}`}>Edit camp</Link>
+                    <button className="row-delete" disabled={saving} onClick={() => deleteCamp(selected)} type="button">Delete camp</button>
+                  </div>
                 </section>
 
                 <section className="panel detail-panel">
@@ -927,7 +960,7 @@ function CampRoster() {
             <form className="camp-form" onSubmit={saveCampAthlete}>
               <label>Athlete<select value={athleteMode} disabled={saving} onChange={(event) => { setAthleteMode(event.target.value === "existing" ? "existing" : "new"); setFormError(""); }}><option value="new">Create new athlete</option><option value="existing">Choose existing athlete</option></select></label>
               {athleteMode === "existing" ? <label>Existing athlete<select name="participantId" required defaultValue=""><option value="">Select an athlete</option>{participants.filter((person) => !registrations.some((item) => item.campId === selected.id && item.participantId === person.id && item.status !== "withdrawn")).sort((a, b) => fullName(a).localeCompare(fullName(b))).map((person) => <option key={person.id} value={person.id}>{fullName(person)}</option>)}</select></label> : <>
-                <div className="form-row"><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label></div>
+                <div className="form-row"><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name <span className="optional-label">Optional</span><input name="lastName" maxLength={80} /></label></div>
                 <div className="form-row"><label>Email<input name="email" type="email" /></label><label>Phone<input name="phone" type="tel" /></label></div>
                 <div className="form-row"><label>Guardian name<input name="guardianName" /></label><label>Guardian email<input name="guardianEmail" type="email" /></label></div>
               </>}
@@ -946,7 +979,7 @@ function CampRoster() {
           <section aria-labelledby="edit-camp-athlete-title" aria-modal="true" className="camp-modal" role="dialog">
             <div className="modal-heading"><div><h2 id="edit-camp-athlete-title">Edit athlete details</h2><p>{fullName(athlete)}</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
             <form className="camp-form" onSubmit={saveCampProfile}>
-              <div className="form-row"><label>First name<input name="firstName" defaultValue={athlete.firstName} required maxLength={80} /></label><label>Last name<input name="lastName" defaultValue={athlete.lastName} required maxLength={80} /></label></div>
+              <div className="form-row"><label>First name<input name="firstName" defaultValue={athlete.firstName} required maxLength={80} /></label><label>Last name <span className="optional-label">Optional</span><input name="lastName" defaultValue={athlete.lastName} maxLength={80} /></label></div>
               <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={athlete.dateOfBirth} /></label>
               <div className="form-row"><label>Email<input name="email" type="email" defaultValue={athlete.email} /></label><label>Phone<input name="phone" type="tel" defaultValue={athlete.phone} /></label></div>
               <div className="form-row"><label>Guardian name<input name="guardianName" defaultValue={athlete.guardianName} /></label><label>Guardian email<input name="guardianEmail" type="email" defaultValue={athlete.guardianEmail} /></label></div>

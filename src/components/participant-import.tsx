@@ -83,7 +83,7 @@ export function ParticipantImport({ client, camps, participants, registrations, 
 
   return (
     <section className="panel detail-panel" aria-label="Bulk athlete import">
-      <div className="panel-heading"><div><h2>Bulk athlete import</h2><p>Choose a camp, then upload a CSV to create or update athletes and their enrollment and payment status.</p></div></div>
+      <div className="panel-heading"><div><h2>Bulk athlete import</h2><p>Choose a camp, then upload a CSV to create or update athletes and their enrollment and payment status. Last names may be blank for athletes who use a single name.</p></div></div>
       <div className="camp-form">
         <label>Camp<select value={campId} disabled={busy} onChange={(event) => { setCampId(event.target.value); setRows([]); setNotice(""); }}><option value="">Select a camp</option>{camps.map((camp) => <option value={camp.id} key={camp.id}>{camp.name} ({camp.startDate} – {camp.endDate})</option>)}</select></label>
         <div className="panel-actions">
@@ -91,7 +91,7 @@ export function ParticipantImport({ client, camps, participants, registrations, 
           <button type="button" className="secondary-button" disabled={!campId} onClick={() => { try { download("camp"); } catch (problem) { setError(problem instanceof Error ? problem.message : "Export failed."); } }}>Export camp athletes</button>
           <button type="button" className="secondary-button" disabled={!campId} onClick={() => download("all")}>Export all athletes</button>
         </div>
-        <p className="field-hint">Blank ID creates an athlete; an existing ID updates that athlete. Use active/inactive and paid/unpaid. Optional values may be blank or a single period (.). Blank or period values clear existing optional profile fields; omit the phone column entirely to retain existing phone numbers. Inactive keeps history. Paid defaults to the camp price and dates. Existing paid details are retained unless changed to unpaid. In an all-athlete export, athletes not yet in the selected camp default to active and unpaid; remove rows you do not want to assign. Exported formula-like values are protected for spreadsheet safety.</p>
+        <p className="field-hint">Blank ID creates an athlete; an existing ID updates that athlete. First name is required and last name is optional. Use active/inactive and paid/unpaid. Optional values may be blank or a single period (.). Blank or period values clear existing optional profile fields; omit the phone column entirely to retain existing phone numbers. Inactive keeps history. Paid defaults to the camp price and dates. Existing paid details are retained unless changed to unpaid. In an all-athlete export, athletes not yet in the selected camp default to active and unpaid; remove rows you do not want to assign. Exported formula-like values are protected for spreadsheet safety.</p>
         <label>CSV file<input type="file" accept=".csv,text/csv" disabled={!campId || !client || busy} onChange={selectFile} /></label>
         {!client && <p className="field-hint">Import requires a signed-in Supabase account; demo data is not saved.</p>}
         {rows.length > 0 && <p role="status">{rows.length} rows ready: {rows.filter((row) => !row.id).length} new, {rows.filter((row) => row.id).length} updates. Import replaces the listed profile fields and selected camp statuses.</p>}

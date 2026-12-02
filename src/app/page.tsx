@@ -1,26 +1,24 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
+import { ModuleHeading } from "@/components/module-heading";
 import {
   Activity,
   ArrowRight,
   CalendarDays,
   Check,
-  ChevronDown,
+  CreditCard,
   Clock3,
-  MapPin,
   Plus,
-  Search,
-  SlidersHorizontal,
-  Tag,
+  UserRound,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   addDays,
   avatarFor,
@@ -28,7 +26,6 @@ import {
   createRegistration,
   emptyHealth,
   formatDate,
-  formatLongDate,
   formatMoney,
   formatTime,
   fullName,
@@ -48,6 +45,7 @@ import {
   type CampSession,
   type Participant,
   type Registration,
+  type Trainer,
 } from "@/lib/camp-model";
 
 type Modal =
@@ -64,29 +62,40 @@ const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
   { value: "excused", label: "Excused" },
 ];
 
-export default function Home() {
+function HomeWorkspace() {
   const { client, session } = useSupabase();
+  const searchParams = useSearchParams();
   const liveClient = client && session ? client : null;
 
   const [camps, setCamps] = useState<Camp[]>(() => (client ? [] : seedData().camps));
   const [participants, setParticipants] = useState<Participant[]>(() => (client ? [] : seedData().participants));
   const [registrations, setRegistrations] = useState<Registration[]>(() => (client ? [] : seedData().registrations));
   const [sessions, setSessions] = useState<CampSession[]>(() => (client ? [] : seedData().sessions));
+  const [trainers, setTrainers] = useState<Trainer[]>(() => (client ? [] : seedData().trainers));
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => (client ? [] : seedData().attendance));
 
   const [dataLoading, setDataLoading] = useState(Boolean(client));
   const [saving, setSaving] = useState(false);
   const [pageError, setPageError] = useState("");
   const [formError, setFormError] = useState("");
-  const [modal, setModal] = useState<Modal>(null);
-  const [editingCamp, setEditingCamp] = useState<Camp | null>(null);
+  const [localModal, setModal] = useState<Modal>(null);
   const [attendanceDraft, setAttendanceDraft] = useState<Record<string, AttendanceStatus>>({});
 
-  const [campFilter, setCampFilter] = useState("");
-  const [showAllCamps, setShowAllCamps] = useState(false);
-  const [participantQuery, setParticipantQuery] = useState("");
-  const [showAllParticipants, setShowAllParticipants] = useState(false);
-  const [showFullSchedule, setShowFullSchedule] = useState(false);
+  const action = searchParams.get("new");
+  const editCampId = searchParams.get("editCamp");
+  const editingCamp = camps.find((camp) => camp.id === editCampId) ?? null;
+  const requestedModal: Modal = editingCamp
+    ? { type: "camp" }
+    : action === "camp"
+      ? { type: "camp" }
+      : action === "athlete"
+        ? { type: "participant" }
+        : action === "session"
+          ? { type: "session" }
+          : null;
+  const hasRequestedModal = Boolean(requestedModal);
+  const modal = requestedModal ?? localModal;
+  const modalOpen = Boolean(modal);
 
   useEffect(() => {
     if (!client || !session) return;
@@ -100,6 +109,7 @@ export default function Home() {
         setParticipants(data.participants);
         setRegistrations(data.registrations);
         setSessions(data.sessions);
+        setTrainers(data.trainers);
         setAttendance(data.attendance);
         setDataLoading(false);
       })
@@ -113,21 +123,21 @@ export default function Home() {
   }, [client, session]);
 
   useEffect(() => {
-    if (!modal) return;
+    if (!modalOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (hasRequestedModal) window.history.replaceState(null, "", "/");
         setModal(null);
-        setEditingCamp(null);
         setFormError("");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modal]);
+  }, [modalOpen, hasRequestedModal]);
 
   function closeModal() {
+    if (requestedModal) window.history.replaceState(null, "", "/");
     setModal(null);
-    setEditingCamp(null);
     setFormError("");
   }
 
@@ -163,57 +173,18 @@ export default function Home() {
   const openCamps = campViews.filter((camp) => camp.status !== "Completed");
 
   const activeCampCount = camps.filter((camp) => camp.endDate >= today).length;
-  const campQuery = campFilter.trim().toLowerCase();
-  const visibleCamps = campViews.filter((camp) =>
-    `${camp.name} ${camp.location}`.toLowerCase().includes(campQuery) && (showAllCamps || camp.endDate >= today));
-
-  const participantRows = participants.map((participant) => {
-    const memberships = regs.filter((item) => item.participantId === participant.id);
-    const current = memberships.filter((item) => item.status === "registered" || item.status === "pending" || item.status === "waitlisted");
-    const marks = attendance.filter((item) => item.participantId === participant.id);
-    const present = marks.filter((item) => item.status === "present").length;
-    const status = memberships.some((item) => item.status === "registered") ? "Active"
-      : memberships.some((item) => item.status === "pending") ? "Payment due"
-      : memberships.some((item) => item.status === "waitlisted") ? "Waitlisted"
-      : memberships.some((item) => item.status === "expired") ? "Expired" : "Not enrolled";
-    return {
-      ...participant,
-      campIds: current.map((item) => item.campId),
-      campNames: current.map((item) => campById.get(item.campId)?.name).filter(Boolean).join(", "),
-      rate: marks.length ? Math.round((present / marks.length) * 100) : null,
-      status,
-    };
-  });
-  const participantTerm = participantQuery.trim().toLowerCase();
-  const filteredParticipants = participantRows.filter((row) =>
-    !participantTerm || `${fullName(row)} ${row.campNames}`.toLowerCase().includes(participantTerm));
-  const shownParticipants = showAllParticipants ? filteredParticipants : filteredParticipants.slice(0, 5);
   const activeAthletes = new Set(regs.filter((item) => item.status === "registered").map((item) => item.participantId)).size;
+  const activeTrainerCount = trainers.filter((trainer) => trainer.active).length;
   const awaitingPayment = regs.filter((item) => item.status === "registered" && item.paymentStatus !== "paid").length;
+  const waitlistedCount = regs.filter((item) => item.status === "waitlisted").length;
 
   const heldSessions = sessions.filter((item) => item.status !== "cancelled");
   const sortedSessions = sortSessions(heldSessions);
   const upcomingSessions = sortedSessions.filter((item) => item.date >= today);
-  const nextDay = upcomingSessions[0]?.date;
-  const nextDaySessions = upcomingSessions.filter((item) => item.date === nextDay);
-  const shownSessions = showFullSchedule ? upcomingSessions : nextDaySessions;
+  const dashboardSessions = upcomingSessions.slice(0, 5);
   const sessionsThisWeek = heldSessions.filter((item) => item.date >= weekStart && item.date <= weekEnd).length;
   const sessionsToday = heldSessions.filter((item) => item.date === today).length;
 
-  const sessionDateById = new Map(sessions.map((item) => [item.id, item.date]));
-  const attendanceByDate = new Map<string, { present: number; total: number }>();
-  attendance.forEach((record) => {
-    const date = sessionDateById.get(record.sessionId);
-    if (!date) return;
-    const entry = attendanceByDate.get(date) ?? { present: 0, total: 0 };
-    entry.total += 1;
-    if (record.status === "present") entry.present += 1;
-    attendanceByDate.set(date, entry);
-  });
-  const chartData = [...attendanceByDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-7)
-    .map(([date, entry]) => ({ day: formatDate(date), attendance: Math.round((entry.present / entry.total) * 100) }));
   const presentTotal = attendance.filter((item) => item.status === "present").length;
   const overallRate = attendance.length ? Math.round((presentTotal / attendance.length) * 100) : null;
 
@@ -224,8 +195,6 @@ export default function Home() {
           item.participantId === participant.id && item.campId === attendanceSession.campId && item.status === "registered"))
         .sort((a, b) => a.lastName.localeCompare(b.lastName))
     : [];
-
-  const displayName = client ? (session?.user.email?.split("@")[0] ?? "there") : "Jordan";
 
   async function saveCamp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -276,23 +245,6 @@ export default function Home() {
     closeModal();
   }
 
-  async function deleteCamp(camp: Camp) {
-    if (!window.confirm(`Delete “${camp.name}”? Its sessions and registrations will also be removed.`)) return;
-    setPageError("");
-    if (liveClient) {
-      const { error } = await liveClient.from("camps").delete().eq("id", camp.id);
-      if (error) {
-        setPageError(`Could not delete camp: ${error.message}`);
-        return;
-      }
-    }
-    const removedSessions = new Set(sessions.filter((item) => item.campId === camp.id).map((item) => item.id));
-    setCamps((current) => current.filter((item) => item.id !== camp.id));
-    setRegistrations((current) => current.filter((item) => item.campId !== camp.id));
-    setSessions((current) => current.filter((item) => item.campId !== camp.id));
-    setAttendance((current) => current.filter((item) => !removedSessions.has(item.sessionId)));
-  }
-
   async function saveParticipant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -304,6 +256,10 @@ export default function Home() {
       guardianName: String(form.get("guardianName")).trim(),
       guardianEmail: String(form.get("guardianEmail")).trim(),
     };
+    if (!values.firstName) {
+      setFormError("A first name is required.");
+      return;
+    }
     const targetCamp = campViews.find((camp) => camp.id === String(form.get("campId") ?? ""));
 
     setSaving(true);
@@ -330,21 +286,6 @@ export default function Home() {
     }
     setSaving(false);
     closeModal();
-  }
-
-  async function deleteParticipant(participant: Participant) {
-    if (!window.confirm(`Remove ${fullName(participant)}? Their registrations, payments, health records and attendance will also be removed.`)) return;
-    setPageError("");
-    if (liveClient) {
-      const { error } = await liveClient.from("participants").delete().eq("id", participant.id);
-      if (error) {
-        setPageError(`Could not remove athlete: ${error.message}`);
-        return;
-      }
-    }
-    setParticipants((current) => current.filter((item) => item.id !== participant.id));
-    setRegistrations((current) => current.filter((item) => item.participantId !== participant.id));
-    setAttendance((current) => current.filter((item) => item.participantId !== participant.id));
   }
 
   async function saveSession(event: FormEvent<HTMLFormElement>) {
@@ -465,203 +406,123 @@ export default function Home() {
     closeModal();
   }
 
-  const nextDayLabel = nextDay
-    ? { month: new Date(`${nextDay}T12:00:00`).toLocaleDateString("en-US", { month: "short" }).toUpperCase(), day: new Date(`${nextDay}T12:00:00`).getDate() }
-    : null;
-  const statusClass = (status: string) => status === "Active" ? "" : status === "Payment due" || status === "Expired" ? "participant-status-warn" : "participant-status-muted";
-
   return (
-    <AppShell
-      active="overview"
-      breadcrumb="Overview"
-      campCount={camps.length}
-      athleteCount={participants.length}
-      search={{ value: campFilter, onChange: setCampFilter, label: "Search camps..." }}
-    >
-      <div className="dashboard-content">
-        <section className="welcome-row">
-          <div>
-            <div className="eyebrow"><span className="live-dot" />{client ? `CONNECTED · ${formatLongDate(today).toUpperCase()}` : "DEMO MODE · SAMPLE DATA"}</div>
-            <h1>Your week at a glance, {displayName}</h1>
-            <p>Here&apos;s what&apos;s coming up across your camps.</p>
-          </div>
-          <div className="welcome-actions">
-            <button className="secondary-button" type="button" onClick={() => openModal({ type: "participant" })}><UserPlus size={17} />Add athlete</button>
-            <button className="primary-button" type="button" onClick={() => { setEditingCamp(null); openModal({ type: "camp" }); }}><Plus size={18} />Create a camp</button>
-          </div>
-        </section>
+    <AppShell active="overview" breadcrumb="Overview" campCount={camps.length} athleteCount={participants.length}>
+      <div className="dashboard-content overview-page">
+        <ModuleHeading
+          eyebrow="WORKSPACE"
+          title="Overview"
+          description="A clear view of your camps, sessions, athletes, and the work that needs attention."
+          actions={<Link className="secondary-button" href="/schedule">Open schedule <ArrowRight size={15} /></Link>}
+        />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
-        {dataLoading && <p className="camp-alert camp-alert-info" role="status">Loading your data…</p>}
+        {dataLoading && <p className="camp-alert camp-alert-info" role="status">Loading your workspace…</p>}
 
-        <section className="stats-grid" aria-label="Camp overview">
+        <section className="stats-grid overview-stats" aria-label="Workspace snapshot">
           <article className="stat-card">
             <div className="stat-top"><span>Active camps</span><span className="stat-icon stat-icon-mint"><CalendarDays size={17} /></span></div>
             <div className="stat-value">{activeCampCount}</div>
             <p className="stat-foot">{camps.length - activeCampCount} completed</p>
           </article>
           <article className="stat-card">
-            <div className="stat-top"><span>Athletes</span><span className="stat-icon stat-icon-lavender"><Users size={17} /></span></div>
-            <div className="stat-value">{participants.length}</div>
-            <p className="stat-foot">{activeAthletes} enrolled · {awaitingPayment} awaiting payment</p>
+            <div className="stat-top"><span>Enrolled athletes</span><span className="stat-icon stat-icon-lavender"><Users size={17} /></span></div>
+            <div className="stat-value">{activeAthletes}</div>
+            <p className="stat-foot">{participants.length} athlete records</p>
           </article>
           <article className="stat-card">
             <div className="stat-top"><span>Sessions this week</span><span className="stat-icon stat-icon-peach"><Clock3 size={17} /></span></div>
-            <div className="stat-value">{sessionsThisWeek}<span className="stat-unit">sessions</span></div>
-            <p className="stat-foot">{sessionsToday} scheduled for today</p>
+            <div className="stat-value">{sessionsThisWeek}</div>
+            <p className="stat-foot">{sessionsToday} scheduled today</p>
           </article>
           <article className="stat-card">
-            <div className="stat-top"><span>Average attendance</span><span className="stat-icon stat-icon-yellow"><Activity size={17} /></span></div>
-            <div className="stat-value">{overallRate === null ? "—" : <>{overallRate}<span className="stat-unit">%</span></>}</div>
-            <p className="stat-foot">{overallRate === null ? "No attendance recorded yet" : `${attendance.length} check-ins recorded`}</p>
+            <div className="stat-top"><span>Payment follow-up</span><span className="stat-icon stat-icon-yellow"><CreditCard size={17} /></span></div>
+            <div className="stat-value">{awaitingPayment}</div>
+            <p className="stat-foot">Registered athletes with a balance due</p>
           </article>
         </section>
 
-        <section className="dashboard-grid" aria-label="Schedule and performance">
-          <article className="panel schedule-panel" id="schedule">
+        <section className="overview-primary-grid" aria-label="Today's work">
+          <article className="panel overview-agenda">
             <div className="panel-heading">
-              <div>
-                <h2>{showFullSchedule ? "Upcoming schedule" : nextDay === today ? "Today's schedule" : "Next camp day"}</h2>
-                <p>{showFullSchedule ? `${upcomingSessions.length} upcoming sessions` : nextDay ? formatLongDate(nextDay) : "Nothing scheduled"}</p>
-              </div>
-              <div className="panel-actions">
-                {upcomingSessions.length > nextDaySessions.length && (
-                  <button className="text-link" type="button" onClick={() => setShowFullSchedule(!showFullSchedule)}>{showFullSchedule ? "Show less" : "Full schedule"} <ArrowRight size={15} /></button>
-                )}
-                <button className="secondary-button small-button" type="button" onClick={() => openModal({ type: "session" })}><Plus size={14} />Session</button>
-              </div>
+              <div><h2>Coming up</h2><p>{upcomingSessions.length ? `${upcomingSessions.length} upcoming sessions across your camps` : "Your next sessions will appear here"}</p></div>
+              <Link className="text-link" href="/schedule">Full schedule <ArrowRight size={15} /></Link>
             </div>
-            {nextDay && nextDayLabel && !showFullSchedule && (
-              <div className="schedule-date">
-                <div className="date-tile"><span>{nextDayLabel.month}</span><strong>{nextDayLabel.day}</strong></div>
-                <div><strong>{nextDaySessions.length} {nextDaySessions.length === 1 ? "session" : "sessions"}</strong><span>{new Date(`${nextDay}T12:00:00`).toLocaleDateString("en-US", { weekday: "long" })}</span></div>
-                <span className="today-pill">{nextDay === today ? "Today" : "Next up"}</span>
-              </div>
-            )}
-            <div className="session-list">
-              {shownSessions.length === 0 && (
+            <div className="overview-session-list">
+              {dashboardSessions.length === 0 ? (
                 <div className="empty-state">
-                  {dataLoading ? "Loading sessions…" : openCamps.length === 0 ? "Create a camp first, then add sessions to it." : "No upcoming sessions. Add a session to start building your schedule."}
+                  {dataLoading ? "Loading sessions…" : openCamps.length === 0 ? "Create a camp before scheduling sessions." : "No upcoming sessions yet."}
+                  {!dataLoading && <Link className="text-link" href={openCamps.length === 0 ? "/?new=camp" : "/?new=session"}>{openCamps.length === 0 ? "Create a camp" : "Add a session"} <ArrowRight size={15} /></Link>}
                 </div>
-              )}
-              {shownSessions.map((item) => {
-                const start = formatTime(item.startTime);
+              ) : dashboardSessions.map((item) => {
                 const camp = campById.get(item.campId);
+                const start = formatTime(item.startTime);
                 const marked = attendance.filter((record) => record.sessionId === item.id).length;
                 const rosterSize = registeredByCamp.get(item.campId) ?? 0;
                 return (
-                  <div className="session-item" key={item.id}>
-                    <div className="session-time"><strong>{start.time}</strong><span>{start.period}</span></div>
+                  <article className="overview-session-row" key={item.id}>
+                    <div className="overview-session-date"><strong>{formatDate(item.date)}</strong><span>{start.time} {start.period}</span></div>
                     <span className={`session-marker ${sessionColors[camp?.color ?? "mint"]}`} />
-                    <div className="session-copy"><strong>{item.title}</strong><span>{showFullSchedule ? `${formatDate(item.date)} · ` : ""}{camp?.name ?? "Camp"}</span></div>
-                    <button className="session-action" type="button" onClick={() => openAttendance(item.id)} aria-label={`Take attendance for ${item.title}`}>
-                      <Check size={13} />{marked}/{rosterSize}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </article>
-
-          <article className="panel attendance-panel" id="insights">
-            <div className="panel-heading">
-              <div><h2>Attendance overview</h2><p>Present rate for your most recent session days</p></div>
-            </div>
-            <div className="chart-summary"><strong>{overallRate === null ? "—" : `${overallRate}%`}</strong><span className="chart-compared">overall present rate</span></div>
-            <div className="chart-wrap">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 12, right: 4, left: -24, bottom: 0 }}>
-                    <defs><linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5a806b" stopOpacity={0.22} /><stop offset="100%" stopColor="#5a806b" stopOpacity={0.01} /></linearGradient></defs>
-                    <CartesianGrid vertical={false} stroke="#edf0eb" strokeDasharray="4 5" />
-                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 12 }} dy={10} />
-                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#89918a", fontSize: 11 }} tickFormatter={(value: number) => `${value}%`} />
-                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #edf0eb", boxShadow: "0 8px 24px #28352b14", fontSize: 12 }} formatter={(value) => [`${value}%`, "Present"]} />
-                    <Area type="monotone" dataKey="attendance" stroke="#527b62" strokeWidth={2.5} fill="url(#attendanceFill)" activeDot={{ r: 5, strokeWidth: 0, fill: "#527b62" }} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : <div className="empty-state">No attendance recorded yet. Open a session in the schedule and mark who attended.</div>}
-            </div>
-            <div className="chart-legend"><span className="legend-dot" />Present rate{!client && <span className="chart-note">Sample data</span>}</div>
-          </article>
-        </section>
-
-        <section className="panel camps-panel" id="camps">
-          <div className="panel-heading camps-heading">
-            <div><h2>Your camps</h2><p>Keep track of your programs, prices and enrollment</p></div>
-            <div className="panel-actions">
-              <button className="select-button filter-button" type="button" onClick={() => setShowAllCamps(!showAllCamps)}><SlidersHorizontal size={15} />{showAllCamps ? "All camps" : "Upcoming"}<ChevronDown size={14} /></button>
-              <button className="secondary-button" type="button" onClick={() => { setEditingCamp(null); openModal({ type: "camp" }); }}><Plus size={16} />New camp</button>
-            </div>
-          </div>
-          {visibleCamps.length > 0 ? (
-            <div className="camp-grid">
-              {visibleCamps.map((camp) => {
-                const fill = Math.min((camp.enrolled / camp.capacity) * 100, 100);
-                return (
-                  <article className="camp-card" key={camp.id}>
-                    <div className={`camp-card-art art-${camp.color}`}><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-label">STRIDE <span>ATHLETICS</span></div><div className="art-number">{String(campViews.indexOf(camp) + 1).padStart(2, "0")}</div></div>
-                    <div className="camp-card-body">
-                      <div className="camp-title-row"><h3><Link className="camp-card-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link></h3><span className={`status-pill status-${camp.status.toLowerCase().replace(" ", "-")}`}><span />{camp.status}</span></div>
-                      <div className="camp-meta">
-                        <span><CalendarDays size={14} />{formatDate(camp.startDate)} – {formatDate(camp.endDate)}</span>
-                        <span><MapPin size={14} />{camp.location}</span>
-                        <span><Tag size={14} />{camp.price > 0 ? `${formatMoney(camp.price)} per athlete` : "Free"}</span>
-                      </div>
-                      <div className="camp-capacity"><div className="capacity-label"><span>{camp.ageGroup}</span><span><strong>{camp.enrolled}</strong> / {camp.capacity} paid{camp.waitlisted > 0 ? ` · ${camp.waitlisted} waitlisted` : ""}</span></div><div className="progress-track"><span style={{ width: `${fill}%` }} /></div></div>
-                      <div className="camp-detail-actions">
-                        <Link className="camp-details" href={`/camps?id=${camp.id}`}>Athletes <ArrowRight size={15} /></Link>
-                        <div className="camp-link-actions">
-                          <button className="camp-edit" onClick={() => { setEditingCamp(camp); openModal({ type: "camp" }); }} type="button">Edit</button>
-                          <button aria-label={`Delete ${camp.name}`} className="camp-delete" onClick={() => deleteCamp(camp)} type="button">Delete</button>
-                        </div>
-                      </div>
-                    </div>
+                    <div className="overview-session-copy"><strong>{item.title}</strong><span>{camp?.name ?? "Camp"}</span></div>
+                    <button className="session-action" type="button" onClick={() => openAttendance(item.id)} aria-label={`Take attendance for ${item.title}`}><Check size={13} />{marked}/{rosterSize}</button>
                   </article>
                 );
               })}
             </div>
-          ) : (
-            <div className="empty-state">
-              {dataLoading ? "Loading your camps…" : camps.length === 0 ? "No camps yet. Create your first camp to get started." : "No camps match that search or filter."}
+          </article>
+
+          <aside className="panel overview-attention">
+            <div className="panel-heading"><div><h2>Needs attention</h2><p>Shortcuts to common follow-up</p></div></div>
+            <div className="attention-list">
+              <Link className="attention-link" href="/payments">
+                <span className="attention-icon attention-icon-payment"><CreditCard size={17} /></span>
+                <span><strong>Payments to review</strong><small>{awaitingPayment} awaiting payment</small></span>
+                <ArrowRight size={16} />
+              </Link>
+              <Link className="attention-link" href="/camps">
+                <span className="attention-icon attention-icon-camp"><Users size={17} /></span>
+                <span><strong>Waitlist</strong><small>{waitlistedCount} athletes waiting for a place</small></span>
+                <ArrowRight size={16} />
+              </Link>
+              <Link className="attention-link" href="/schedule">
+                <span className="attention-icon attention-icon-schedule"><Activity size={17} /></span>
+                <span><strong>Attendance</strong><small>{overallRate === null ? "No attendance recorded yet" : `${overallRate}% average present rate`}</small></span>
+                <ArrowRight size={16} />
+              </Link>
             </div>
-          )}
-          <div className="panel-footer"><span>Showing {visibleCamps.length} of {camps.length} camps</span>{!showAllCamps && camps.length > visibleCamps.length && <button className="text-link" type="button" onClick={() => setShowAllCamps(true)}>View all camps <ArrowRight size={15} /></button>}</div>
+          </aside>
         </section>
 
-        <section className="panel participants-panel" id="participants">
-          <div className="panel-heading participants-heading">
-            <div><h2>Athletes</h2><p>Participants, their camps and payment status</p></div>
-            <div className="panel-actions">
-              <label className="participant-search"><Search size={14} /><input aria-label="Search athletes" placeholder="Search athletes..." value={participantQuery} onChange={(event) => setParticipantQuery(event.target.value)} /></label>
-              <button className="secondary-button" type="button" onClick={() => openModal({ type: "participant" })}><UserPlus size={16} />Add athlete</button>
-            </div>
+        <section className="overview-modules">
+          <div className="section-title-row">
+            <div><p className="module-eyebrow">WORKSPACE</p><h2>Manage your workspace</h2><p>Open a module to continue where you left off.</p></div>
           </div>
-          {shownParticipants.length > 0 ? (
-            <div className="participant-table-wrap">
-              <table className="participant-table">
-                <thead><tr><th>ATHLETE</th><th>CAMP</th><th>ATTENDANCE</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>{shownParticipants.map((participant) => (
-                  <tr key={participant.id}>
-                    <td><div className="athlete-cell"><span className={`athlete-avatar ${avatarFor(fullName(participant))}`}>{initialsOf(participant)}</span><strong>{fullName(participant)}</strong></div></td>
-                    <td>{participant.campNames || "—"}</td>
-                    <td>{participant.rate === null ? "—" : <span className="attendance-cell"><span className="mini-progress"><span style={{ width: `${participant.rate}%` }} /></span>{participant.rate}%</span>}</td>
-                    <td><span className={`participant-status ${statusClass(participant.status)}`}>{participant.status === "Active" && <Check size={12} />}{participant.status}</span></td>
-                    <td><div className="row-actions"><Link className="row-edit" href={`/participants?id=${participant.id}`}>Details</Link><button className="row-delete" aria-label={`Remove ${fullName(participant)}`} onClick={() => deleteParticipant(participant)} type="button">Remove</button></div></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="empty-state">
-              {dataLoading ? "Loading athletes…" : participants.length === 0 ? "No athletes yet. Add your first athlete and register them for a camp." : "No athletes match that search or filter."}
-            </div>
-          )}
-          <div className="panel-footer">
-            <span>Showing {shownParticipants.length} of {filteredParticipants.length} athletes</span>
-            {filteredParticipants.length > 5 && (
-              <button className="text-link" type="button" onClick={() => setShowAllParticipants(!showAllParticipants)}>{showAllParticipants ? "Show fewer" : "View all participants"} <ArrowRight size={15} /></button>
-            )}
+          <div className="module-launch-grid">
+            <Link className="module-launch-card" href="/camps">
+              <span className="module-launch-icon stat-icon-mint"><CalendarDays size={19} /></span>
+              <span className="module-launch-copy"><strong>Camps</strong><span>Programs, rosters, and camp schedules</span></span>
+              <span className="module-launch-meta">{camps.length} camps <ArrowRight size={15} /></span>
+            </Link>
+            <Link className="module-launch-card" href="/schedule">
+              <span className="module-launch-icon stat-icon-peach"><Clock3 size={19} /></span>
+              <span className="module-launch-copy"><strong>Schedule</strong><span>Sessions and attendance by camp</span></span>
+              <span className="module-launch-meta">{upcomingSessions.length} upcoming <ArrowRight size={15} /></span>
+            </Link>
+            <Link className="module-launch-card" href="/participants">
+              <span className="module-launch-icon stat-icon-lavender"><Users size={19} /></span>
+              <span className="module-launch-copy"><strong>Athletes</strong><span>Profiles, health, measurements, and imports</span></span>
+              <span className="module-launch-meta">{participants.length} records <ArrowRight size={15} /></span>
+            </Link>
+            <Link className="module-launch-card" href="/trainers">
+              <span className="module-launch-icon stat-icon-mint"><UserRound size={19} /></span>
+              <span className="module-launch-copy"><strong>Trainers</strong><span>Manage coaches and staffing availability</span></span>
+              <span className="module-launch-meta">{activeTrainerCount} active <ArrowRight size={15} /></span>
+            </Link>
+            <Link className="module-launch-card" href="/payments">
+              <span className="module-launch-icon stat-icon-yellow"><CreditCard size={19} /></span>
+              <span className="module-launch-copy"><strong>Payments</strong><span>Registration and payment follow-up</span></span>
+              <span className="module-launch-meta">{awaitingPayment} due <ArrowRight size={15} /></span>
+            </Link>
           </div>
         </section>
 
@@ -698,7 +559,7 @@ export default function Home() {
           <section aria-labelledby="participant-title" aria-modal="true" className="camp-modal" role="dialog">
             <div className="modal-heading"><div><span className="modal-icon"><UserPlus size={18} /></span><h2 id="participant-title">Add an athlete</h2><p>Register a participant. Payment is tracked separately from enrollment.</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
             <form className="camp-form" onSubmit={saveParticipant}>
-              <div className="form-row"><label>First name<input autoFocus name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label></div>
+              <div className="form-row"><label>First name<input autoFocus name="firstName" required maxLength={80} /></label><label>Last name <span className="optional-label">Optional</span><input name="lastName" maxLength={80} /></label></div>
               <label>Athlete email (optional)<input name="email" type="email" placeholder="name@example.com" /></label>
               <label>Athlete phone (optional)<input name="phone" type="tel" /></label>
               <div className="form-row"><label>Guardian name (optional)<input name="guardianName" /></label><label>Guardian email (optional)<input name="guardianEmail" type="email" /></label></div>
@@ -780,5 +641,13 @@ export default function Home() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<main className="main-content"><div className="dashboard-content"><p className="camp-alert camp-alert-info" role="status">Loading your workspace…</p></div></main>}>
+      <HomeWorkspace />
+    </Suspense>
   );
 }

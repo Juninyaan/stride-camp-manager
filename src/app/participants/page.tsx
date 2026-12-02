@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
+import { ModuleHeading } from "@/components/module-heading";
 import { ParticipantImport } from "@/components/participant-import";
 import { Activity, ArrowRight, CalendarDays, Check, HeartPulse, Plus, Search, Tag, UserPlus, X } from "lucide-react";
 import {
@@ -138,6 +139,25 @@ function AthleteRecords() {
   function changeCampFilter(camp: string) {
     setCampFilter(camp);
     syncUrl(selected?.id ?? "", camp);
+  }
+
+  async function deleteAthlete(athlete: Participant) {
+    if (!window.confirm(`Remove ${fullName(athlete)}? Their registrations, payments, health records, and attendance will also be removed.`)) return;
+    setPageError("");
+    if (liveClient) {
+      const { error } = await liveClient.from("participants").delete().eq("id", athlete.id);
+      if (error) {
+        setPageError(`Could not remove athlete: ${error.message}`);
+        return;
+      }
+    }
+    setParticipants((current) => current.filter((item) => item.id !== athlete.id));
+    setRegistrations((current) => current.filter((item) => item.participantId !== athlete.id));
+    setAttendance((current) => current.filter((item) => item.participantId !== athlete.id));
+    setVitals((current) => current.filter((item) => item.participantId !== athlete.id));
+    setSelectedId("");
+    setShowAllHistory(false);
+    syncUrl("", campFilter);
   }
 
   const today = localDate();
@@ -319,6 +339,10 @@ function AthleteRecords() {
       guardianEmail: String(form.get("guardianEmail")).trim(),
       dateOfBirth: String(form.get("dateOfBirth")),
     };
+    if (!values.firstName) {
+      setFormError("A first name is required.");
+      return;
+    }
 
     setSaving(true);
     setFormError("");
@@ -451,14 +475,17 @@ function AthleteRecords() {
       athleteCount={participants.length}
     >
       <div className="dashboard-content">
-        <section className="welcome-row">
-          <div>
-            <div className="eyebrow"><span className="live-dot" />{client ? "CONNECTED · PRIVATE TO YOUR ACCOUNT" : "DEMO MODE · SAMPLE DATA"}</div>
-            <h1>Athlete records</h1>
-            <p>Select an athlete to see their camps, payments, health records and attendance.</p>
-          </div>
-          {filterCamp ? <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link> : <Link className="secondary-button" href="/">Back to overview</Link>}
-        </section>
+        <ModuleHeading
+          eyebrow="PEOPLE"
+          title="Athletes"
+          description="Search athlete profiles, review camp history, and manage health and attendance records."
+          actions={
+            <>
+              {filterCamp && <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link>}
+              <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add athlete</Link>
+            </>
+          }
+        />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
         {dataLoading && <p className="camp-alert camp-alert-info" role="status">Loading your data…</p>}
@@ -505,7 +532,10 @@ function AthleteRecords() {
                     <h2>{fullName(selected)}</h2>
                     <p>{[age !== null ? `${age} years old` : "", selected.email, selected.phone, selected.guardianName ? `Guardian: ${selected.guardianName}${selected.guardianEmail ? ` (${selected.guardianEmail})` : ""}` : ""].filter(Boolean).join(" · ") || "No contact details yet"}</p>
                   </div>
-                  <button className="secondary-button" type="button" onClick={() => openModal({ type: "profile" })}>Edit details</button>
+                  <div className="athlete-header-actions">
+                    <button className="secondary-button" type="button" onClick={() => openModal({ type: "profile" })}>Edit details</button>
+                    <button className="row-delete" type="button" onClick={() => deleteAthlete(selected)}>Remove athlete</button>
+                  </div>
                 </section>
 
                 <section className="stats-grid" aria-label="Athlete summary">
@@ -667,7 +697,7 @@ function AthleteRecords() {
           <section aria-labelledby="profile-title" aria-modal="true" className="camp-modal" role="dialog">
             <div className="modal-heading"><div><span className="modal-icon"><UserPlus size={18} /></span><h2 id="profile-title">Edit details</h2><p>Contact and guardian information.</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
             <form className="camp-form" onSubmit={saveProfile}>
-              <div className="form-row"><label>First name<input autoFocus defaultValue={selected.firstName} name="firstName" required maxLength={80} /></label><label>Last name<input defaultValue={selected.lastName} name="lastName" required maxLength={80} /></label></div>
+              <div className="form-row"><label>First name<input autoFocus defaultValue={selected.firstName} name="firstName" required maxLength={80} /></label><label>Last name <span className="optional-label">Optional</span><input defaultValue={selected.lastName} name="lastName" maxLength={80} /></label></div>
               <label>Date of birth<input defaultValue={selected.dateOfBirth} max={today} name="dateOfBirth" type="date" /></label>
               <label>Athlete email<input defaultValue={selected.email} name="email" type="email" /></label>
               <label>Athlete phone<input defaultValue={selected.phone} name="phone" type="tel" /></label>
