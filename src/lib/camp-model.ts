@@ -360,10 +360,16 @@ export function campDays(camp: Camp) {
   return days;
 }
 
+export function defaultSessionWeekdays(locationName: string): number[] | null {
+  const location = locationName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (location === "male") return [1, 3, 6];
+  if (location === "hulhumale") return [0, 2, 4];
+  return null;
+}
+
 export function defaultSessionDays(camp: Camp): string[] {
   const days = campDays(camp);
-  const location = camp.location.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const weekdays = location === "male" ? [1, 3, 6] : location === "hulhumale" ? [0, 1, 4] : null;
+  const weekdays = defaultSessionWeekdays(camp.location);
   return weekdays ? days.filter((day) => weekdays.includes(new Date(`${day}T12:00:00`).getDay())) : days;
 }
 

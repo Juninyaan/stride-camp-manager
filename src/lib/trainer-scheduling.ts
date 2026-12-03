@@ -101,3 +101,96 @@ export function allocateSessionTrainers(
 
   return assignments;
 }
+
+export type PlannedSessionStaffingRule = {
+  sessionId: string;
+  minimumTrainers: number;
+  targetTrainers: number;
+  unavailableTrainerIds?: string[];
+};
+
+export type PlannedStaffingResult = {
+  assignments: SessionTrainer[];
+  understaffed: { sessionId: string; minimumTrainers: number; assignedTrainers: number }[];
+};
+
+export function allocatePlannedSessionTrainers(
+  sessions: CampSession[],
+  trainers: Trainer[],
+  rules: PlannedSessionStaffingRule[],
+  random: () => number = Math.random,
+): PlannedStaffingResult {
+  const activeTrainers = trainers.filter((trainer) => trainer.active);
+  const ruleBySession = new Map(rules.map((rule) => [rule.sessionId, rule]));
+  const leaderCount = new Map(activeTrainers.map((trainer) => [trainer.id, 0]));
+  const assignmentCount = new Map(activeTrainers.map((trainer) => [trainer.id, 0]));
+  const assignments: SessionTrainer[] = [];
+  const crewCount = new Map<string, number>();
+
+  for (const group of overlappingGroups(sessions)) {
+    const unavailableBySession = new Map(group.sessions.map((session) => [
+      session.id,
+      new Set(ruleBySession.get(session.id)?.unavailableTrainerIds ?? []),
+    ]));
+    const availableBySession = new Map(group.sessions.map((session) => [
+      session.id,
+      activeTrainers.filter((trainer) => !unavailableBySession.get(session.id)?.has(trainer.id)),
+    ]));
+    const usedInGroup = new Set<string>();
+    const orderedSessions = [...group.sessions].sort((a, b) =>
+      (availableBySession.get(a.id)?.length ?? 0) - (availableBySession.get(b.id)?.length ?? 0)
+      || a.id.localeCompare(b.id),
+    );
+
+    for (const session of orderedSessions) {
+      const available = availableBySession.get(session.id) ?? [];
+      const candidates = available.filter((trainer) => !usedInGroup.has(trainer.id));
+      crewCount.set(session.id, 0);
+      if (!candidates.length) continue;
+
+      const leader = chooseLeast(candidates, (trainer) => leaderCount.get(trainer.id) ?? 0, random);
+      assignments.push({ sessionId: session.id, trainerId: leader.id, role: "leader" });
+      usedInGroup.add(leader.id);
+      crewCount.set(session.id, 1);
+      leaderCount.set(leader.id, (leaderCount.get(leader.id) ?? 0) + 1);
+      assignmentCount.set(leader.id, (assignmentCount.get(leader.id) ?? 0) + 1);
+    }
+
+    const assignHelpers = (target: "minimum" | "target") => {
+      while (true) {
+        const eligible = group.sessions.filter((session) => {
+          const rule = ruleBySession.get(session.id);
+          const minimum = Math.max(1, Math.floor(rule?.minimumTrainers ?? 1));
+          const desired = Math.max(minimum, Math.floor(rule?.targetTrainers ?? 2));
+          const limit = target === "minimum" ? minimum : desired;
+          const available = availableBySession.get(session.id) ?? [];
+          return (crewCount.get(session.id) ?? 0) < limit
+            && available.some((trainer) => !usedInGroup.has(trainer.id));
+        });
+        if (!eligible.length) return;
+
+        const fewestAssigned = Math.min(...eligible.map((session) => crewCount.get(session.id) ?? 0));
+        const session = choose(eligible.filter((item) => (crewCount.get(item.id) ?? 0) === fewestAssigned), random);
+        const candidates = (availableBySession.get(session.id) ?? []).filter((trainer) => !usedInGroup.has(trainer.id));
+        if (!candidates.length) return;
+
+        const trainer = chooseLeast(candidates, (item) => assignmentCount.get(item.id) ?? 0, random);
+        assignments.push({ sessionId: session.id, trainerId: trainer.id, role: "helper" });
+        usedInGroup.add(trainer.id);
+        crewCount.set(session.id, (crewCount.get(session.id) ?? 0) + 1);
+        assignmentCount.set(trainer.id, (assignmentCount.get(trainer.id) ?? 0) + 1);
+      }
+    };
+
+    assignHelpers("minimum");
+    assignHelpers("target");
+  }
+
+  const understaffed = sessions.flatMap((session) => {
+    const minimumTrainers = Math.max(1, Math.floor(ruleBySession.get(session.id)?.minimumTrainers ?? 1));
+    const assignedTrainers = crewCount.get(session.id) ?? 0;
+    return assignedTrainers < minimumTrainers ? [{ sessionId: session.id, minimumTrainers, assignedTrainers }] : [];
+  });
+
+  return { assignments, understaffed };
+}

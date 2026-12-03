@@ -84,6 +84,6 @@ test("unpaid athletes can be active and expired payments do not remove them", ()
 
 test("location weekday defaults cover the complete camp", () => {
   assert.deepEqual(defaultSessionDays(camp), ["2026-11-02", "2026-11-04", "2026-11-07"]);
-  assert.deepEqual(defaultSessionDays({ ...camp, location: "Hulhumalé" }), ["2026-11-01", "2026-11-02", "2026-11-05"]);
+  assert.deepEqual(defaultSessionDays({ ...camp, location: "Hulhumalé" }), ["2026-11-01", "2026-11-03", "2026-11-05"]);
   assert.equal(campDays({ ...camp, endDate: "2027-03-15" }).length, 135);
 });

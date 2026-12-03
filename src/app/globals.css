@@ -426,6 +426,8 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 560px) {
   .vital-summary { grid-template-columns: minmax(0, 1fr); }
 }
+
+
 .medical-alert { margin-bottom: 14px; padding: 9px 11px; border: 1px solid #efdcb6; border-radius: 8px; background: #fcf6e8; color: #85622a; font-size: 10px; font-weight: 600; line-height: 1.5; }
 @media (max-width: 860px) {
   .athlete-layout { grid-template-columns: minmax(0, 1fr); }
@@ -644,6 +646,62 @@ a { color: inherit; text-decoration: none; }
 .staff-edit-button:hover { background: #f1f5ef; }
 .schedule-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .planner-help { margin: 0; color: #7e897f; font-size: 10px; line-height: 1.5; }
+.monthly-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 16px; padding: 12px 16px; }
+.monthly-month-controls { display: flex; align-items: center; gap: 8px; }
+.monthly-month-controls h2 { min-width: 150px; margin: 0; color: #354137; font-size: 17px; font-weight: 650; text-align: center; }
+.monthly-month-controls input { width: 145px; min-height: 32px; padding: 5px 8px; border: 1px solid #e3e8e1; border-radius: 6px; background: #fff; color: #536054; font-size: 10px; }
+.monthly-view-controls { display: flex; gap: 5px; }
+.monthly-camp-filter { min-width: 180px; margin: 0; }
+.monthly-calendar-panel { overflow: hidden; padding: 0; }
+.monthly-calendar-weekdays, .monthly-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.monthly-calendar-weekdays { gap: 4px; padding: 12px 12px 5px; background: #fff; }
+.monthly-calendar-weekdays > div { padding: 6px 4px; border-radius: 5px; background: #132b40; color: #fff; font-size: 9px; font-weight: 650; text-align: center; text-transform: uppercase; }
+.monthly-calendar-grid { gap: 4px; padding: 0 12px 12px; }
+.monthly-calendar-day, .monthly-calendar-empty { min-width: 0; min-height: 126px; border: 1px solid #e3e9ee; border-radius: 7px; background: #fff; }
+.monthly-calendar-empty { background: #f3f6f8; }
+.monthly-calendar-today { border-color: #74947a; box-shadow: inset 0 0 0 1px #74947a; }
+.monthly-calendar-day > header { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 7px; color: #354137; font-size: 12px; font-weight: 650; }
+.monthly-calendar-day > header small { color: #879087; font-size: 8px; font-weight: 500; }
+.monthly-day-sessions { display: grid; gap: 4px; padding: 0 5px 5px; }
+.monthly-session-card { display: grid; gap: 2px; min-width: 0; padding: 5px; border-left: 2px solid #3c9b95; border-radius: 3px; background: #f3f8f7; color: #506052; font-size: 8px; line-height: 1.35; overflow-wrap: anywhere; }
+.monthly-session-card strong { color: #33493e; font-size: 8px; }
+.monthly-session-card > span { overflow: hidden; text-overflow: ellipsis; }
+.monthly-session-card b { color: #59715e; }
+.monthly-session-cancelled { border-color: #b0b4b1; background: #f3f4f3; color: #929892; text-decoration: line-through; }
+.monthly-empty-hint { padding: 24px; color: #818a82; font-size: 12px; text-align: center; }
+.monthly-roster-list { display: grid; gap: 14px; }
+.monthly-roster-panel { overflow: hidden; padding: 0; }
+.monthly-roster-panel > header { display: flex; justify-content: space-between; padding: 15px 18px; border-bottom: 1px solid #eff1ed; }
+.monthly-roster-panel h2 { margin: 0; color: #3c9b95; font-size: 14px; font-weight: 700; text-transform: uppercase; }
+.monthly-roster-panel p { margin: 4px 0 0; color: #879087; font-size: 10px; }
+.monthly-roster-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.monthly-roster-table th { padding: 9px 12px; background: #132b40; color: #fff; font-size: 9px; font-weight: 650; text-align: left; text-transform: uppercase; }
+.monthly-roster-table td { padding: 9px 12px; border-bottom: 1px solid #e8edf0; color: #4a554b; }
+.monthly-roster-table tr:nth-child(even) td { background: #f4f7f9; }
+.monthly-roster-table tr:last-child td { border-bottom: 0; }
+.monthly-planner-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; }
+.monthly-planner-form { gap: 14px; }
+.monthly-plan-camps { display: grid; gap: 8px; max-height: 390px; overflow-y: auto; }
+.monthly-plan-camp { min-width: 0; padding: 10px; border: 1px solid #e5e9e3; border-radius: 8px; background: #fff; }
+.monthly-plan-camp-selected { border-color: #b8cdb8; background: #fbfdfb; }
+.camp-form .monthly-plan-camp-select { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 10px; font-weight: 500; }
+.monthly-plan-camp-select input, .monthly-weekday-options input, .monthly-rule-toggle input { width: 15px; height: 15px; flex: none; margin: 0; accent-color: #638366; }
+.monthly-plan-camp-select span { display: grid; gap: 3px; }
+.monthly-plan-camp-select strong { color: #465448; font-size: 11px; }
+.monthly-plan-camp-select small { color: #879087; font-size: 9px; font-weight: 400; }
+.monthly-plan-camp-fields { display: grid; gap: 10px; margin: 12px 0 0 24px; padding-top: 11px; border-top: 1px solid #e9eee7; }
+.monthly-weekday-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.camp-form .monthly-weekday-options label, .camp-form .monthly-rule-toggle { display: flex; align-items: center; gap: 5px; width: fit-content; color: #627063; font-size: 9px; font-weight: 500; }
+.monthly-leave-list, .monthly-event-list { display: grid; gap: 8px; }
+.monthly-leave-row { display: grid; grid-template-columns: minmax(130px, 1.3fr) repeat(2, minmax(115px, 1fr)) 32px; align-items: end; gap: 8px; padding: 9px; border: 1px solid #e8ece6; border-radius: 7px; }
+.monthly-leave-row .icon-button { margin-bottom: 1px; }
+.monthly-add-row { justify-self: start; min-height: 31px; font-size: 10px; }
+.monthly-event-row { display: grid; gap: 9px; padding: 10px; border: 1px solid #e8ece6; border-radius: 7px; }
+.monthly-remove-event { justify-self: start; color: #9c6257; font-size: 10px; }
+.monthly-preview { display: grid; gap: 5px; padding: 11px; border: 1px solid #cbdccc; border-radius: 8px; background: #f5faf4; color: #546754; font-size: 10px; }
+.monthly-preview strong { color: #3c5940; font-size: 11px; }
+.monthly-preview-warning { color: #9a6a36; }
+.monthly-preview-list { display: grid; gap: 4px; margin-top: 3px; color: #6e7c6f; font-size: 9px; }
 .planner-camp-list { display: grid; gap: 4px; max-height: 190px; overflow-y: auto; padding: 7px; border: 1px solid #e4e9e2; border-radius: 8px; }
 .camp-form .planner-camp-option { display: flex; align-items: center; gap: 9px; padding: 6px; border-radius: 5px; color: #536054; font-size: 10px; font-weight: 500; }
 .camp-form .planner-camp-option:hover { background: #f5f7f4; }
@@ -715,6 +773,7 @@ a { color: inherit; text-decoration: none; }
   .overview-primary-grid { grid-template-columns: minmax(0, 1fr); }
   .module-page .module-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .module-heading { align-items: flex-start; }
+  .monthly-calendar-day, .monthly-calendar-empty { min-height: 110px; }
 }
 @media (max-width: 560px) {
   .module-heading { flex-direction: column; gap: 15px; margin-bottom: 19px; }
@@ -731,6 +790,15 @@ a { color: inherit; text-decoration: none; }
   .module-toolbar { align-items: stretch; flex-direction: column; padding: 13px 12px; }
   .module-toolbar .chip-row { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .schedule-camp-filter, .payment-search, .payment-camp-filter { width: 100%; min-width: 0; }
+  .monthly-toolbar { align-items: stretch; flex-direction: column; padding: 12px; }
+  .monthly-month-controls { justify-content: space-between; flex-wrap: wrap; }
+  .monthly-month-controls h2 { min-width: 120px; flex: 1; font-size: 15px; }
+  .monthly-month-controls input { flex: 1; }
+  .monthly-calendar-panel { overflow-x: auto; }
+  .monthly-calendar-weekdays, .monthly-calendar-grid { min-width: 760px; }
+  .monthly-calendar-day, .monthly-calendar-empty { min-height: 105px; }
+  .monthly-leave-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; }
+  .monthly-leave-row label:first-child { grid-column: 1 / -1; }
   .module-toolbar-filters { align-items: stretch; flex-direction: column; }
   .schedule-agenda { padding-right: 12px; padding-left: 12px; }
   .schedule-agenda-item { grid-template-columns: 68px minmax(0, 1fr); gap: 8px 12px; }
@@ -746,4 +814,276 @@ a { color: inherit; text-decoration: none; }
   .trainer-actions { grid-column: 3; grid-row: 1 / span 2; }
   .trainer-actions .small-button { padding: 0 7px; font-size: 9px; }
   .planner-weekdays { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+:root {
+  color-scheme: dark;
+  --page-bg: #0c0c0d;
+  --surface: #181819;
+  --surface-raised: #202021;
+  --surface-hover: #29292a;
+  --border: #343435;
+  --text-primary: #f3efe3;
+  --text-secondary: #b6b09e;
+  --gold: #dfb943;
+  --gold-bright: #f0d477;
+  --gold-dark: #2d2511;
+  background: var(--page-bg);
+  color: var(--text-primary);
+}
+
+body, .app-shell, .main-content, .dashboard-content {
+  background: var(--page-bg);
+  color: var(--text-primary);
+}
+
+.sidebar {
+  border-right: 1px solid var(--border);
+  background: #080808;
+}
+.brand { color: var(--text-primary); }
+.brand-light, .help-card a { color: var(--gold-bright); }
+.brand-mark, .workspace-avatar, .help-icon { background: var(--gold); color: #14110a; }
+.workspace-switcher, .help-card { border-color: var(--border); background: #121212; }
+.workspace-copy strong, .profile-copy strong { color: var(--text-primary); }
+.workspace-copy span, .profile-copy span, .nav-label { color: var(--text-secondary); }
+.workspace-switcher > svg, .profile-button > svg { color: var(--gold); }
+.nav-link { color: var(--text-secondary); }
+.nav-link:hover { background: #202020; color: var(--text-primary); }
+.nav-link-active, .nav-link-active:hover { background: var(--gold-dark); color: var(--gold-bright); }
+.nav-link-active > svg, .nav-link[aria-current="page"] { color: var(--gold); }
+.nav-link[aria-current="page"] { box-shadow: inset 2px 0 var(--gold); }
+.nav-count { background: #282828; color: var(--gold-bright); }
+.profile-button { border-top-color: var(--border); }
+.profile-avatar, .topbar-avatar { border-color: #5f4b1c; background: var(--gold); color: #18130a; }
+
+.topbar { border-bottom-color: var(--border); background: #111112; }
+.breadcrumbs, .breadcrumb-slash { color: var(--text-secondary); }
+.breadcrumbs strong { color: var(--text-primary); }
+.main-content { background: var(--page-bg); }
+.welcome-row h1, .module-heading h1, .section-title-row h2 { color: var(--text-primary); }
+.welcome-row p, .module-heading-copy > p:last-child { color: var(--text-secondary); }
+.eyebrow, .module-eyebrow { color: var(--gold); }
+.live-dot, .footer-dot { background: var(--gold); box-shadow: 0 0 0 3px #dfb94324; }
+.primary-button, .primary-button:hover {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #17130a;
+}
+.primary-button :where(*) { color: #17130a; }
+.secondary-button, .select-button, .icon-button, .chip, .segment, .staff-edit-button, .session-action {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.secondary-button:hover, .select-button:hover, .icon-button:hover, .chip:hover, .segment:hover, .staff-edit-button:hover, .session-action:hover {
+  border-color: #806b30;
+  background: var(--surface-hover);
+}
+.text-link, .camp-details, .camp-edit, .row-edit, .agenda-open-link, .payment-athlete-link, .inline-link { color: var(--gold-bright); }
+.text-link:hover, .camp-details:hover, .camp-card-link:hover, .agenda-open-link:hover, .payment-athlete-link:hover { color: var(--gold); }
+
+.app-shell :where(h1, h2, h3, h4, strong, b, th) { color: var(--text-primary) !important; }
+.app-shell :where(p, small, label, span, td, dt, dd, legend, .eyebrow, .breadcrumbs) { color: var(--text-secondary) !important; }
+.app-shell :where(.panel, .stat-card, [class*="-panel"], [class*="-card"], [class*="-tile"], .schedule-date, .vital-tile, .module-launch-card, .monthly-plan-camp, .monthly-leave-row, .monthly-event-row, .monthly-preview, .day-session, .cal-day) {
+  border-color: var(--border) !important;
+  background-color: var(--surface) !important;
+  color: var(--text-primary);
+}
+.app-shell :where(.overview-attention, .monthly-calendar-panel, .monthly-roster-panel, .trainer-panel, .module-list-panel) { background: var(--surface) !important; }
+.app-shell :where(.panel-heading h2, .module-heading h1, .section-title-row h2, .stat-value, .stat-top, .camp-title-row h3, .trainer-copy strong, .monthly-calendar-day > header, .monthly-session-card strong, .monthly-roster-panel h2, .monthly-preview strong) { color: var(--text-primary) !important; }
+.app-shell :where(.panel-heading p, .module-heading-copy > p:last-child, .stat-foot, .field-hint, .camp-meta, .trainer-copy span, .monthly-empty-hint, .monthly-roster-panel p, .monthly-preview-list) { color: var(--text-secondary) !important; }
+.app-shell :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea, .global-search, .auth-input-wrap) {
+  border-color: var(--border) !important;
+  background-color: #121213 !important;
+  color: var(--text-primary) !important;
+}
+.app-shell :where(input, select, textarea)::placeholder { color: #8f8978; }
+.app-shell :where(input, select, textarea):focus { border-color: var(--gold) !important; box-shadow: 0 0 0 3px #dfb94326; }
+.app-shell :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--gold); }
+.app-shell :where(.panel, .stat-card, .camp-card, .camp-modal, .module-launch-card, .monthly-plan-camp, .monthly-event-row, .monthly-preview) { box-shadow: 0 4px 18px #00000030; }
+.app-shell :where(.camp-modal, .create-menu-panel) { border-color: var(--border); background: var(--surface-raised); }
+.create-menu-panel a, .create-menu-panel a:hover, .create-menu-panel a:focus-visible { color: var(--text-primary); }
+.create-menu-panel a:hover, .create-menu-panel a:focus-visible { background: var(--surface-hover); }
+.create-menu-panel a svg { color: var(--gold); }
+.stat-icon, .stat-icon-mint, .stat-icon-lavender, .stat-icon-peach, .stat-icon-yellow, .attention-icon-payment, .attention-icon-camp, .attention-icon-schedule {
+  background: #292416;
+  color: var(--gold-bright);
+}
+.stat-value, .chart-summary strong, .vital-tile strong { color: var(--gold-bright); }
+.stat-unit, .stat-foot, .chart-compared, .chart-note, .cell-sub, .kv-grid dt { color: var(--text-secondary); }
+.stat-trend, .trend-positive, .chart-change { color: var(--gold); }
+.legend-dot, .progress-track > span, .mini-progress > span { background-color: var(--gold); }
+.camp-card-art { background: linear-gradient(135deg, #332a14, #171717); }
+.art-label, .art-label span, .art-number, .art-peach .art-label, .art-peach .art-label span, .art-peach .art-number, .art-lavender .art-label, .art-lavender .art-label span, .art-lavender .art-number { color: var(--gold-bright); }
+.camp-card-link::after { background: transparent; }
+.camp-capacity .progress-track, .mini-progress { background: #343434; }
+.camp-details, .camp-detail-actions, .camp-meta svg { color: var(--gold); }
+.camp-delete, .row-delete, .monthly-remove-event { color: #e2a095; }
+.camp-delete:hover, .row-delete:hover { background: #38201e; }
+.status-open, .status-almost-full, .status-waitlist, .status-full, .status-completed,
+.pay-paid, .pay-completed, .pay-unpaid, .pay-expired, .pay-waitlisted,
+.attend-present, .attend-absent, .attend-excused, .attend-unmarked,
+.sess-done, .sess-today, .sess-upcoming, .sess-cancelled, .today-pill,
+.cal-chip-upcoming, .cal-chip-today, .cal-chip-done, .cal-chip-cancelled,
+.cal-summary-good, .cal-summary-mid, .cal-summary-low, .cal-summary-none {
+  border: 1px solid #47402d;
+  background: #292416;
+  color: var(--gold-bright);
+}
+.status-pill > span { background: currentColor; }
+.avatar-rose, .avatar-blue, .avatar-gold, .avatar-violet, .trainer-avatar, .trainer-row-inactive .trainer-avatar {
+  border-color: #51421d;
+  background: #302813;
+  color: var(--gold-bright);
+}
+.participant-status, .participant-status-muted, .trainer-status-active { color: var(--gold-bright); }
+.trainer-panel-heading > span { background: #292416; color: var(--gold-bright); }
+.trainer-row, .registration-row, .attendance-row, .schedule-agenda-item, .overview-session-row, .session-item, .monthly-roster-table td, .participant-table td {
+  border-color: var(--border);
+}
+.participant-table th, .monthly-roster-table th, .monthly-calendar-weekdays > div {
+  border-color: var(--border);
+  background: #292416;
+  color: var(--gold-bright);
+}
+.monthly-calendar-day, .monthly-calendar-empty { background: #181819; }
+.monthly-calendar-empty { background: #121213; }
+.monthly-calendar-today, .cal-day-today, .cal-day-selected, .cal-day-selected:hover {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.app-shell .monthly-session-card { border-left-color: var(--gold) !important; background-color: #252114 !important; }
+.app-shell .monthly-session-cancelled { border-left-color: #716d60 !important; background-color: #202021 !important; }
+.monthly-session-card strong, .monthly-session-card b { color: var(--gold-bright) !important; }
+.monthly-roster-table tr:nth-child(even) td, .session-detail-row td { background: #202021; }
+.app-shell .monthly-plan-camp-selected, .monthly-select-all { border-color: #67562a; background: #211d12 !important; }
+.monthly-plan-camp-select input, .monthly-weekday-options input, .monthly-rule-toggle input { accent-color: var(--gold); }
+.monthly-weekday-options label, .monthly-rule-toggle { color: var(--text-secondary); }
+.app-shell .monthly-preview { border-color: #67562a; background: #211d12 !important; }
+.monthly-preview-warning, .staff-conflict-note { color: var(--gold-bright); }
+.monthly-preview-warning { background: transparent; }
+.monthly-month-heading > span, .monthly-month-picker > span { color: var(--gold) !important; }
+.monthly-month-controls h2 { color: var(--text-primary) !important; }
+.monthly-month-picker input { border-color: var(--border); background: #121213; color: var(--text-primary); }
+.monthly-calendar-today > header > span, .cal-day-today .cal-date { color: var(--gold-bright); }
+.cal-day, .cal-day-out, .cal-day-selected, .cal-day-drop { border-color: var(--border); background: var(--surface-raised); }
+.cal-day-selected, .cal-day-drop { border-color: var(--gold); background: #292416; }
+.cal-date, .cal-chip, .cal-summary { color: var(--text-secondary); }
+.cal-legend, .cal-more, .day-session-head span:not(.sess-badge), .detail-line { color: var(--text-secondary); }
+.session-marker, .session-mint, .session-peach, .session-lavender { background: var(--gold); }
+.date-tile, .today-pill { background: var(--gold-dark); color: var(--gold-bright); }
+.day-session-upcoming, .day-session-today, .day-session-done, .day-session-cancelled { border-left-color: var(--gold); }
+.app-shell .day-session-cancelled { background-color: #2a1715 !important; }
+.camp-alert { border-color: #62362f; background: #2a1715; color: #f0b5a8; }
+.camp-alert-info, .next-callout, .medical-alert, .staff-conflict-note { border-color: #67562a; background: #211d12; color: var(--gold-bright); }
+.camp-alert :where(*), .camp-alert-info :where(*) { color: inherit; }
+.modal-backdrop { background: #000000d9; }
+.modal-icon, .modal-icon-warn { background: #302813; color: var(--gold); }
+.modal-heading h2, .planner-fieldset legend { color: var(--text-primary); }
+.modal-heading p, .planner-help { color: var(--text-secondary); }
+.camp-form label, .inline-form label, .filter-select, .day-picker-head { color: var(--text-secondary); }
+.camp-form input, .camp-form select, .camp-form textarea, .inline-form select, .filter-select select {
+  border-color: var(--border);
+  background: #121213;
+  color: var(--text-primary);
+}
+.camp-form input:focus, .camp-form select:focus, .camp-form textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #dfb94326; }
+.planner-fieldset, .monthly-plan-camp-fields, .monthly-leave-row, .monthly-event-row { border-color: var(--border); }
+.monthly-select-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.monthly-select-all input { width: 16px; height: 16px; margin: 0; accent-color: var(--gold); }
+.monthly-select-all > span { display: grid; gap: 3px; }
+.monthly-select-all strong { color: var(--text-primary) !important; font-size: 11px; }
+.monthly-select-all small { color: var(--text-secondary) !important; font-size: 9px; }
+.monthly-month-controls { gap: 10px; }
+.monthly-month-heading { display: grid; gap: 2px; min-width: 150px; text-align: center; }
+.monthly-month-heading > span, .monthly-month-picker > span { font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.monthly-month-picker { display: grid; gap: 3px; margin: 0; color: var(--text-secondary); font-size: 9px; }
+.monthly-month-picker input { width: 145px; min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 10px; }
+.monthly-today-button { min-height: 32px; }
+.monthly-calendar-weekdays { background: var(--surface); }
+.monthly-calendar-day > header small { color: var(--text-secondary); }
+.monthly-roster-table td, .participant-table td { color: var(--text-primary); }
+.monthly-calendar-grid { background: var(--surface); }
+.monthly-empty-hint { color: var(--text-secondary); }
+.attendance-modal, .auth-card { border-color: var(--border); background: var(--surface); }
+.auth-screen { background: radial-gradient(ellipse at 50% 0%, #211c10 0, #111112 48%, #0c0c0d 100%); }
+.auth-brand { color: var(--text-primary); }
+.auth-brand .brand-light { color: var(--gold); }
+.auth-lock { background: #302813; color: var(--gold); }
+.auth-intro .eyebrow { color: var(--gold); }
+.auth-intro h1 { color: var(--text-primary); }
+.auth-intro > p:last-child, .auth-toggle, .auth-footnote { color: var(--text-secondary); }
+.auth-form > label { color: var(--text-secondary); }
+.auth-input-wrap { border-color: var(--border); background: #121213; color: var(--gold); }
+.auth-input-wrap input { color: var(--text-primary); }
+.auth-input-wrap:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px #dfb94326; }
+.auth-toggle button { color: var(--gold-bright); }
+.auth-footnote { border-top-color: var(--border); }
+.auth-error { background: #2a1715; color: #f0b5a8; }
+.auth-message { background: #211d12; color: var(--gold-bright); }
+.inline-form, .panel-footer, .camp-detail-actions, .camp-details, .registration-list, .day-panel { border-color: var(--border); }
+.camp-link-actions, .attend-present, .trend-positive { color: var(--gold-bright); }
+.camp-form .day-option, .camp-form .planner-camp-option, .camp-form .staff-picker-option, .planner-camp-list { border-color: var(--border); background: var(--surface-raised); color: var(--text-secondary); }
+.app-shell .camp-card-art { background: linear-gradient(135deg, #332a14, #171717) !important; }
+.app-shell .monthly-calendar-day { background-color: #181819 !important; }
+.app-shell .monthly-calendar-empty { background-color: #121213 !important; }
+.app-shell .monthly-calendar-today { border-color: var(--gold) !important; }
+.app-shell .cal-day-selected, .app-shell .cal-day-drop { border-color: var(--gold) !important; background-color: #292416 !important; }
+.app-shell :where(.status-pill, .pay-badge, .attend-badge, .sess-badge, .cal-chip, .cal-summary) { color: var(--gold-bright) !important; }
+.day-option strong, .camp-form .planner-camp-option, .camp-form .staff-picker-option { color: var(--text-primary); }
+.day-option-on, .camp-form .day-option-on { border-color: var(--gold); background: #292416; }
+.day-option-on strong { color: var(--gold-bright); }
+.athlete-item:hover, .camp-form .planner-camp-option:hover, .cal-day:hover { background: var(--surface-hover); }
+.athlete-item-active, .athlete-item-active:hover { background: var(--gold-dark); }
+.athlete-item-copy strong, .athlete-header-copy h2, .kv-grid dd, .cell-title, .vital-tile strong { color: var(--text-primary); }
+.athlete-item-copy span, .athlete-header-copy p, .kv-grid dt, .vital-tile span, .vital-tile small { color: var(--text-secondary); }
+.pay-badge, .attend-badge, .sess-badge { border: 1px solid #47402d; background: #292416; color: var(--gold-bright); }
+.sess-cancelled, .modal-icon-warn, .primary-button-warn { color: #f0b5a8; }
+.primary-button-warn { border-color: #8c473c; background: #6f3028; }
+.primary-button-warn:hover { background: #813b31; }
+.cal-day-out { background: #111112; }
+.cal-day-out .cal-date { color: #716c60; }
+.cal-chip-upcoming, .cal-chip-today, .cal-chip-done, .cal-chip-cancelled, .cal-summary-good, .cal-summary-mid, .cal-summary-low, .cal-summary-none { color: var(--gold-bright); background: #292416; }
+.attendance-list, .schedule-agenda-list, .schedule-agenda-item, .overview-session-row { border-color: var(--border); }
+.day-session-head strong, .overview-session-copy strong, .attention-link strong, .registration-row strong { color: var(--text-primary); }
+.day-session-head span:not(.sess-badge), .overview-session-copy span, .attention-link small, .registration-row span { color: var(--text-secondary); }
+.attendance-list, .session-detail-row td { background: var(--surface-raised); }
+.segmented { border-color: var(--border); }
+.segment { border-right-color: var(--border); }
+.segment-active.segment-present, .segment-active.segment-absent, .segment-active.segment-excused { background: var(--gold-dark); color: var(--gold-bright); }
+.module-launch-meta, .module-launch-meta svg, .attention-link > svg { color: var(--gold); }
+.module-launch-copy strong { color: var(--text-primary); }
+.module-launch-copy span { color: var(--text-secondary); }
+.overview-attention { background: var(--surface-raised); }
+.attention-link { border-top-color: var(--border); }
+.module-toolbar { border-bottom-color: var(--border); }
+.chip-active, .chip-active:hover { border-color: var(--gold); background: var(--gold-dark); color: var(--gold-bright); }
+.chip span { background: #302813; color: var(--gold-bright); }
+.focus-visible, :focus-visible { outline-color: var(--gold); }
+
+@media (max-width: 560px) {
+  .monthly-month-controls { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .monthly-month-heading { min-width: 0; }
+  .monthly-month-picker { grid-column: 1 / 3; }
+  .monthly-month-picker input { width: 100%; }
+  .monthly-today-button { grid-column: 3; align-self: end; padding: 0 8px; }
+}
+
+@media print {
+  .sidebar, .topbar, .module-heading-actions, .monthly-toolbar, .dashboard-footer,
+  .monthly-empty-hint, .nextjs-portal { display: none !important; }
+  .app-shell, .main-content, .dashboard-content, .monthly-schedule-page { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .monthly-calendar-panel, .monthly-roster-panel { overflow: visible !important; border: 0 !important; box-shadow: none !important; }
+  .monthly-calendar-day, .monthly-calendar-empty { min-height: 105px; break-inside: avoid; }
+  .monthly-calendar-weekdays, .monthly-calendar-grid { gap: 2px; padding-right: 0; padding-left: 0; }
+  .monthly-session-card { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .monthly-roster-panel { break-inside: avoid; margin-bottom: 16px; }
 }

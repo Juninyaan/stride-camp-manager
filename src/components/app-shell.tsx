@@ -6,7 +6,7 @@ import { Activity, ArrowRight, CalendarDays, Clock3, CreditCard, Menu, Plus, Sea
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "overview" | "camps" | "schedule" | "athletes" | "trainers" | "payments";
+  active: "overview" | "camps" | "schedule" | "trainer-calendar" | "athletes" | "trainers" | "payments";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -44,6 +44,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
             <p className="nav-label">PROGRAMS</p>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "schedule" ? "page" : undefined} className={`nav-link ${active === "schedule" ? "nav-link-active" : ""}`} href="/schedule" onClick={closeNav}><Clock3 size={18} />Schedule</Link>
+            <Link aria-current={active === "trainer-calendar" ? "page" : undefined} className={`nav-link ${active === "trainer-calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><CalendarDays size={18} />Trainer calendar</Link>
           </div>
           <div className="nav-section">
             <p className="nav-label">PEOPLE</p>

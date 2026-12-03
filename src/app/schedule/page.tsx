@@ -288,6 +288,7 @@ export default function SchedulePage() {
           description="Plan sessions across camps, balance trainer assignments, and adjust each crew when plans change."
           actions={(
             <div className="schedule-header-actions">
+              <Link className="secondary-button" href="/schedule/monthly"><CalendarDays size={15} />Monthly calendar</Link>
               <button className="secondary-button" disabled={!planningCamps.length || busy} onClick={openPlanner} type="button"><CalendarPlus size={15} />Bulk plan</button>
               <button className="primary-button" disabled={!upcoming.length || !activeTrainers.length || busy} onClick={() => void assignAllUpcoming()} type="button"><Shuffle size={15} />Assign evenly</button>
             </div>
