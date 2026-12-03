@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type AttendanceStatus = "present" | "absent" | "excused";
 export type RegistrationStatus = "pending" | "registered" | "waitlisted" | "expired" | "withdrawn";
 export type PaymentStatus = "unpaid" | "paid" | "expired";
+export type MembershipStatus = "active" | "paused" | "inactive";
+export type MonthlyPaymentStatus = "unpaid" | "paid" | "expired" | "waived";
 export type CampColor = "mint" | "peach" | "lavender";
 
 export type Camp = {
@@ -16,6 +18,10 @@ export type Camp = {
   price: number;
   nextCampId?: string;
   rolledOverAt?: string;
+  archivedAt: string;
+  regularDays: number[];
+  regularStartTime: string;
+  regularEndTime: string;
 };
 export type Participant = {
   id: string;
@@ -33,11 +39,17 @@ export type Participant = {
   emergencyName: string;
   emergencyPhone: string;
   medicalNotes: string;
+  monthlyFeeOverride: number | null;
+  monthlyFeeReason: string;
+  archivedAt: string;
 };
 export type Registration = {
   id: string;
   campId: string;
   participantId: string;
+  registeredAt: string;
+  membershipStatus: MembershipStatus;
+  isPrimary: boolean;
   status: RegistrationStatus;
   paymentStatus: PaymentStatus;
   amount: number;
@@ -46,7 +58,33 @@ export type Registration = {
   paymentMethod: string;
   paymentReference: string;
 };
-export type SessionStatus = "scheduled" | "cancelled";
+export type MonthlyPayment = {
+  id: string;
+  participantId: string;
+  campId: string;
+  billingMonth: string;
+  dueDate: string;
+  baseAmount: number;
+  discountAmount: number;
+  amount: number;
+  pricingNote: string;
+  status: MonthlyPaymentStatus;
+  paidAt: string;
+  paymentMethod: string;
+  paymentReference: string;
+};
+export type CampTransfer = {
+  id: string;
+  participantId: string;
+  fromCampId: string;
+  toCampId: string;
+  effectiveOn: string;
+  status: "scheduled" | "applied" | "blocked" | "cancelled";
+  reason: string;
+  resultMessage: string;
+  createdAt: string;
+};
+export type SessionStatus = "scheduled" | "cancelled" | "completed";
 export type CampSession = {
   id: string;
   campId: string;
@@ -93,6 +131,8 @@ export type CampData = {
   camps: Camp[];
   participants: Participant[];
   registrations: Registration[];
+  monthlyPayments: MonthlyPayment[];
+  transfers: CampTransfer[];
   sessions: CampSession[];
   trainers: Trainer[];
   sessionTrainers: SessionTrainer[];
@@ -239,6 +279,9 @@ export function startingRegistration(camp: Camp, enrolled: number): Omit<Registr
   const full = enrolled >= camp.capacity;
   const free = camp.price <= 0 && !full;
   return {
+    registeredAt: localDate(),
+    membershipStatus: "active",
+    isPrimary: false,
     status: full ? "waitlisted" : "registered",
     paymentStatus: free ? "paid" : "unpaid",
     amount: camp.price,
@@ -253,6 +296,8 @@ export function toRegistrationRow(registration: Omit<Registration, "id">) {
   return {
     camp_id: registration.campId,
     participant_id: registration.participantId,
+    membership_status: registration.membershipStatus,
+    is_primary: registration.isPrimary,
     status: registration.status,
     payment_status: registration.paymentStatus,
     amount: registration.amount,
@@ -268,8 +313,9 @@ export async function createRegistration(
   camp: Camp,
   enrolled: number,
   participantId: string,
+  isPrimary = false,
 ): Promise<{ registration: Registration | null; error: string }> {
-  const draft = { campId: camp.id, participantId, ...startingRegistration(camp, enrolled) };
+  const draft = { campId: camp.id, participantId, ...startingRegistration(camp, enrolled), isPrimary };
   if (!client) return { registration: { id: crypto.randomUUID(), ...draft }, error: "" };
 
   const { data, error } = await client.from("camp_registrations").insert(toRegistrationRow(draft)).select("id").single();
@@ -287,10 +333,12 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
   const expiry = await client.rpc("expire_overdue_registrations");
   if (expiry.error) throw new Error(describeLoadError(expiry.error.message));
 
-  const [campResult, participantResult, registrationResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult] = await Promise.all([
-    client.from("camps").select("id, name, location, start_date, end_date, age_group, capacity, price, next_camp_id, rolled_over_at").order("start_date", { ascending: true }),
-    client.from("participants").select("id, first_name, last_name, email, phone, guardian_name, guardian_email, date_of_birth, blood_type, allergies, medical_conditions, medications, emergency_contact_name, emergency_contact_phone, medical_notes").order("created_at", { ascending: false }),
-    client.from("camp_registrations").select("id, camp_id, participant_id, status, payment_status, amount, paid_at, expires_on, payment_method, payment_reference"),
+  const [campResult, participantResult, registrationResult, monthlyPaymentResult, transferResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult] = await Promise.all([
+    client.from("camps").select("id, name, location, start_date, end_date, age_group, capacity, price, next_camp_id, rolled_over_at, archived_at, regular_days, regular_start_time, regular_end_time").order("start_date", { ascending: true }),
+    client.from("participants").select("id, first_name, last_name, email, phone, guardian_name, guardian_email, date_of_birth, blood_type, allergies, medical_conditions, medications, emergency_contact_name, emergency_contact_phone, medical_notes, monthly_fee_override, monthly_fee_reason, archived_at").order("created_at", { ascending: false }),
+    client.from("camp_registrations").select("id, camp_id, participant_id, registered_at, membership_status, is_primary, status, payment_status, amount, paid_at, expires_on, payment_method, payment_reference"),
+    client.from("monthly_payments").select("id, participant_id, camp_id, billing_month, due_date, base_amount, discount_amount, amount, pricing_note, status, paid_at, payment_method, payment_reference").order("billing_month", { ascending: false }),
+    client.from("participant_camp_transfers").select("id, participant_id, from_camp_id, to_camp_id, effective_on, status, reason, result_message, created_at").order("created_at", { ascending: false }),
     client.from("sessions").select("id, camp_id, title, starts_at, ends_at, status, cancel_reason").order("starts_at", { ascending: true }),
     client.from("trainers").select("id, name, email, phone, active").order("name", { ascending: true }),
     client.from("session_trainers").select("session_id, trainer_id, role"),
@@ -298,7 +346,7 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
     client.from("participant_vitals").select("id, participant_id, recorded_on, height_cm, weight_kg, bmi, body_fat_pct, waist_cm, hip_cm, chest_cm, arm_cm, thigh_cm, resting_heart_rate, systolic, diastolic, notes").order("recorded_on", { ascending: false }),
   ]);
 
-  const failed = [campResult, participantResult, registrationResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult].find((result) => result.error);
+  const failed = [campResult, participantResult, registrationResult, monthlyPaymentResult, transferResult, sessionResult, trainerResult, sessionTrainerResult, attendanceResult, vitalResult].find((result) => result.error);
   if (failed?.error) throw new Error(describeLoadError(failed.error.message));
 
   const optionalNumber = (value: unknown) => (value === null || value === undefined ? null : Number(value));
@@ -308,6 +356,9 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
       id: row.id, name: row.name, location: row.location, startDate: row.start_date, endDate: row.end_date,
       ageGroup: row.age_group, capacity: row.capacity, price: Number(row.price ?? 0),
       nextCampId: row.next_camp_id ?? "", rolledOverAt: row.rolled_over_at ?? "",
+      archivedAt: row.archived_at ?? "", regularDays: row.regular_days ?? [],
+      regularStartTime: row.regular_start_time?.slice(0, 5) ?? "",
+      regularEndTime: row.regular_end_time?.slice(0, 5) ?? "",
     })),
     participants: (participantResult.data ?? []).map((row) => ({
       id: row.id, firstName: row.first_name, lastName: row.last_name, email: row.email ?? "", phone: row.phone ?? "",
@@ -316,12 +367,30 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
       conditions: row.medical_conditions ?? "", medications: row.medications ?? "",
       emergencyName: row.emergency_contact_name ?? "", emergencyPhone: row.emergency_contact_phone ?? "",
       medicalNotes: row.medical_notes ?? "",
+      monthlyFeeOverride: optionalNumber(row.monthly_fee_override), monthlyFeeReason: row.monthly_fee_reason ?? "",
+      archivedAt: row.archived_at ?? "",
     })),
     registrations: (registrationResult.data ?? []).map((row) => ({
-      id: row.id, campId: row.camp_id, participantId: row.participant_id, status: row.status,
+      id: row.id, campId: row.camp_id, participantId: row.participant_id,
+      registeredAt: row.registered_at ? localDate(new Date(row.registered_at)) : "",
+      membershipStatus: row.membership_status, isPrimary: row.is_primary,
+      status: row.status,
       paymentStatus: row.payment_status, amount: Number(row.amount ?? 0),
       paidOn: row.paid_at ? localDate(new Date(row.paid_at)) : "", expiresOn: row.expires_on ?? "",
       paymentMethod: row.payment_method ?? "", paymentReference: row.payment_reference ?? "",
+    })),
+    monthlyPayments: (monthlyPaymentResult.data ?? []).map((row) => ({
+      id: row.id, participantId: row.participant_id, campId: row.camp_id,
+      billingMonth: row.billing_month, dueDate: row.due_date,
+      baseAmount: Number(row.base_amount ?? 0), discountAmount: Number(row.discount_amount ?? 0),
+      amount: Number(row.amount ?? 0), pricingNote: row.pricing_note ?? "",
+      status: row.status, paidAt: row.paid_at ? localDate(new Date(row.paid_at)) : "",
+      paymentMethod: row.payment_method ?? "", paymentReference: row.payment_reference ?? "",
+    })),
+    transfers: (transferResult.data ?? []).map((row) => ({
+      id: row.id, participantId: row.participant_id, fromCampId: row.from_camp_id ?? "",
+      toCampId: row.to_camp_id, effectiveOn: row.effective_on, status: row.status,
+      reason: row.reason ?? "", resultMessage: row.result_message ?? "", createdAt: row.created_at,
     })),
     sessions: (sessionResult.data ?? []).map((row) => {
       const start = new Date(row.starts_at);
@@ -330,7 +399,8 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
         id: row.id, campId: row.camp_id, title: row.title, date: localDate(start),
         startTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
         endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
-        status: row.status === "cancelled" ? "cancelled" : "scheduled", cancelReason: row.cancel_reason ?? "",
+        status: row.status === "cancelled" ? "cancelled" : row.status === "completed" ? "completed" : "scheduled",
+        cancelReason: row.cancel_reason ?? "",
       };
     }),
     trainers: (trainerResult.data ?? []).map((row) => ({
@@ -371,6 +441,15 @@ export function defaultSessionDays(camp: Camp): string[] {
   const days = campDays(camp);
   const weekdays = defaultSessionWeekdays(camp.location);
   return weekdays ? days.filter((day) => weekdays.includes(new Date(`${day}T12:00:00`).getDay())) : days;
+}
+
+export function sessionDatesInRange(startDate: string, endDate: string, weekdays: number[]) {
+  const dates: string[] = [];
+  if (!startDate || !endDate || startDate > endDate || weekdays.length === 0) return dates;
+  for (let date = startDate; date <= endDate; date = addDays(date, 1)) {
+    if (weekdays.includes(new Date(`${date}T12:00:00`).getDay())) dates.push(date);
+  }
+  return dates;
 }
 
 export function weekdayLabel(date: string) {
@@ -443,6 +522,15 @@ export async function saveSessionStaffing(
   return error?.message ?? "";
 }
 
+export async function clearSessionStaffing(
+  client: SupabaseClient | null,
+  sessionIds: string[],
+): Promise<string> {
+  if (!client || !sessionIds.length) return "";
+  const { error } = await client.from("session_trainers").delete().in("session_id", sessionIds);
+  return error?.message ?? "";
+}
+
 export async function saveAttendanceFor(
   client: SupabaseClient | null,
   sessionId: string,
@@ -467,12 +555,12 @@ export async function saveAttendanceFor(
 // Demo-mode sample data, used only when Supabase is not configured.
 export function seedData(): CampData {
   const camps: Camp[] = [
-    { id: "demo-camp-1", name: "Junior Strikers", location: "Stride Performance Center", startDate: "2026-10-19", endDate: "2026-10-23", ageGroup: "Ages 8–12", capacity: 30, price: 450 },
-    { id: "demo-camp-2", name: "Speed & Agility Lab", location: "Northside Athletics Field", startDate: "2026-10-26", endDate: "2026-10-30", ageGroup: "Ages 13–17", capacity: 20, price: 600 },
-    { id: "demo-camp-3", name: "All-Star Skills Week", location: "Stride Performance Center", startDate: "2026-11-02", endDate: "2026-11-06", ageGroup: "Ages 10–14", capacity: 32, price: 750 },
-    { id: "demo-camp-4", name: "Foundations Kickoff", location: "Eastside Community Field", startDate: "2026-10-05", endDate: "2026-10-09", ageGroup: "Ages 9–13", capacity: 28, price: 400 },
+    { id: "demo-camp-1", name: "Junior Strikers", location: "Stride Performance Center", startDate: "2026-10-19", endDate: "2026-10-23", ageGroup: "Ages 8–12", capacity: 30, price: 450, archivedAt: "", regularDays: [], regularStartTime: "", regularEndTime: "" },
+    { id: "demo-camp-2", name: "Speed & Agility Lab", location: "Northside Athletics Field", startDate: "2026-10-26", endDate: "2026-10-30", ageGroup: "Ages 13–17", capacity: 20, price: 600, archivedAt: "", regularDays: [], regularStartTime: "", regularEndTime: "" },
+    { id: "demo-camp-3", name: "All-Star Skills Week", location: "Stride Performance Center", startDate: "2026-11-02", endDate: "2026-11-06", ageGroup: "Ages 10–14", capacity: 32, price: 750, archivedAt: "", regularDays: [], regularStartTime: "", regularEndTime: "" },
+    { id: "demo-camp-4", name: "Foundations Kickoff", location: "Eastside Community Field", startDate: "2026-10-05", endDate: "2026-10-09", ageGroup: "Ages 9–13", capacity: 28, price: 400, archivedAt: "", regularDays: [], regularStartTime: "", regularEndTime: "" },
   ];
-  const blank = { email: "", phone: "", guardianName: "", guardianEmail: "", dateOfBirth: "", bloodType: "", allergies: "", conditions: "", medications: "", emergencyName: "", emergencyPhone: "", medicalNotes: "" };
+  const blank = { email: "", phone: "", guardianName: "", guardianEmail: "", dateOfBirth: "", bloodType: "", allergies: "", conditions: "", medications: "", emergencyName: "", emergencyPhone: "", medicalNotes: "", monthlyFeeOverride: null, monthlyFeeReason: "", archivedAt: "" };
   const participants: Participant[] = [
     { ...blank, id: "demo-p-1", firstName: "Olivia", lastName: "Rhye", dateOfBirth: "2014-03-12", bloodType: "O+", allergies: "Peanuts", conditions: "Mild asthma", medications: "Inhaler as needed", emergencyName: "Sara Rhye", emergencyPhone: "555-0100", guardianName: "Sara Rhye" },
     ...[["Phoenix", "Baker"], ["Lana", "Steiner"], ["Demi", "Wilkinson"], ["Candice", "Wu"], ["Natali", "Craig"], ["Drew", "Cano"], ["Orlando", "Diggs"]]
@@ -486,11 +574,15 @@ export function seedData(): CampData {
     ["demo-p-5", "demo-camp-1", "paid"], ["demo-p-6", "demo-camp-2", "pending"],
     ["demo-p-7", "demo-camp-3", "paid"], ["demo-p-8", "demo-camp-1", "pending"],
   ];
+  const primaries = new Set<string>();
   const registrations: Registration[] = plan.map(([participantId, campId, state], index) => {
     const camp = camps.find((item) => item.id === campId)!;
     const paid = state === "paid";
+    const isPrimary = !primaries.has(participantId);
+    if (isPrimary) primaries.add(participantId);
     return {
-      id: `demo-r-${index}`, campId, participantId,
+      id: `demo-r-${index}`, campId, participantId, registeredAt: camp.startDate,
+      membershipStatus: "active", isPrimary,
       status: paid ? "registered" : "pending", paymentStatus: paid ? "paid" : "unpaid", amount: camp.price,
       paidOn: paid ? camp.startDate : "", expiresOn: paid ? camp.endDate : "",
       paymentMethod: paid ? "Cash" : "", paymentReference: "",
@@ -539,5 +631,18 @@ export function seedData(): CampData {
     { id: "demo-v-2", participantId: "demo-p-1", recordedOn: "2026-10-05", heightCm: 151.5, weightKg: 45, bmi: 19.6, bodyFatPct: 20.4, waistCm: 61, hipCm: 76, chestCm: 70, armCm: 20, thighCm: 41, restingHeartRate: 76, systolic: 110, diastolic: 70, notes: "" },
     { id: "demo-v-1", participantId: "demo-p-1", recordedOn: "2026-09-01", heightCm: 150, weightKg: 46, bmi: 20.4, bodyFatPct: 21.8, waistCm: 62, hipCm: 77, chestCm: 71, armCm: 21, thighCm: 42, restingHeartRate: 80, systolic: 112, diastolic: 72, notes: "Baseline" },
   ];
-  return { camps, participants, registrations, sessions, trainers, sessionTrainers, attendance, vitals };
+  const billingMonth = `${localDate().slice(0, 7)}-01`;
+  const monthlyPayments: MonthlyPayment[] = registrations
+    .filter((registration) => registration.isPrimary && registration.status !== "withdrawn")
+    .map((registration) => {
+      const camp = camps.find((item) => item.id === registration.campId)!;
+      const amount = camp.price;
+      return {
+        id: `demo-monthly-${registration.participantId}`, participantId: registration.participantId,
+        campId: camp.id, billingMonth, dueDate: billingMonth, baseAmount: camp.price,
+        discountAmount: 0, amount, pricingNote: "", status: amount === 0 ? "waived" : "unpaid",
+        paidAt: "", paymentMethod: "", paymentReference: "",
+      };
+    });
+  return { camps, participants, registrations, monthlyPayments, transfers: [], sessions, trainers, sessionTrainers, attendance, vitals };
 }

@@ -31,8 +31,14 @@ export function parseParticipantCsv(text: string): ImportRow[] {
     const email = optional("email");
     const guardian_name = optional("guardian_name");
     const guardian_email = optional("guardian_email");
-    const active = get("active").toLowerCase();
-    const paid = get("paid").toLowerCase();
+    const activeValue = get("active").trim().toLowerCase();
+    const active = activeValue === "true" ? "active"
+      : activeValue === "false" ? "inactive"
+      : activeValue;
+    const paidValue = get("paid").trim().toLowerCase();
+    const paid = paidValue === "" || paidValue === "false" ? "unpaid"
+      : paidValue === "true" ? "paid"
+      : paidValue;
     if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw new Error(`Row ${line}: invalid athlete ID.`);
     if (id && seen.has(id)) throw new Error(`Row ${line}: duplicate athlete ID.`);
     if (id) seen.add(id);

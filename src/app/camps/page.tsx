@@ -11,9 +11,8 @@ import { Activity, Ban, CalendarDays, Check, Clock3, Copy, MapPin, Plus, RotateC
 import {
   addDays,
   avatarFor,
-  campDays,
   createRegistration,
-  defaultSessionDays,
+  defaultSessionWeekdays,
   emptyHealth,
   formatDate,
   formatDateYear,
@@ -28,6 +27,7 @@ import {
   registrationView,
   saveAttendanceFor,
   seedData,
+  sessionDatesInRange,
   sortSessions,
   startOfWeek,
   toIso,
@@ -62,6 +62,7 @@ const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
 ];
 const reasonSuggestions = ["Heavy rain", "Bad weather", "Coach unavailable", "Venue unavailable"];
 const weekdayHeads = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdayValues = [1, 2, 3, 4, 5, 6, 0];
 const stateLabels: Record<SessionState, string> = { cancelled: "Cancelled", done: "Done", today: "Today", upcoming: "Upcoming" };
 
 function buildWeeks(camp: Camp) {
@@ -71,6 +72,16 @@ function buildWeeks(camp: Camp) {
     weeks.push(Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)));
   }
   return weeks;
+}
+
+function formatMonthYear(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function campMonthRange(camp: Camp) {
+  const start = formatMonthYear(camp.startDate);
+  const end = formatMonthYear(camp.endDate);
+  return start === end ? start : `${start} – ${end}`;
 }
 
 function CampRoster() {
@@ -90,10 +101,14 @@ function CampRoster() {
   const [formError, setFormError] = useState("");
   const [selectedId, setSelectedId] = useState(searchParams.get("id") ?? "");
   const [selectedDay, setSelectedDay] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [modal, setModal] = useState<Modal>(null);
-  const [multiDays, setMultiDays] = useState<string[]>([]);
+  const [multiStartDate, setMultiStartDate] = useState("");
+  const [multiEndDate, setMultiEndDate] = useState("");
+  const [multiWeekdays, setMultiWeekdays] = useState<number[]>([]);
   const [attendanceDraft, setAttendanceDraft] = useState<Record<string, AttendanceStatus>>({});
+  const [attendanceVisitorIds, setAttendanceVisitorIds] = useState<string[]>([]);
   const [cancelReason, setCancelReason] = useState("");
   const [dragId, setDragId] = useState("");
   const [dragOverDay, setDragOverDay] = useState("");
@@ -163,29 +178,65 @@ function CampRoster() {
     window.history.replaceState(null, "", `/camps?id=${id}`);
   }
 
-  async function deleteCamp(camp: Camp) {
-    if (!window.confirm(`Delete “${camp.name}”? Its sessions, registrations, payments, and attendance will also be removed.`)) return;
+  async function toggleCampArchive(camp: Camp) {
+    const shouldArchive = !camp.archivedAt;
+    const remainingParticipantIds = new Set(
+      registrations
+        .filter((registration) => registration.campId === camp.id && registration.isPrimary)
+        .filter((registration) => !participants.find((participant) => participant.id === registration.participantId)?.archivedAt)
+        .map((registration) => registration.participantId),
+    );
+    const remainingCount = remainingParticipantIds.size;
+    const confirmation = shouldArchive
+      ? `Archive “${camp.name}”? This will also archive ${remainingCount} client${remainingCount === 1 ? "" : "s"} still primarily assigned here. Clients already moved to another camp will stay active. History will be preserved.`
+      : `Restore “${camp.name}”? Clients archived with this camp will remain archived until you restore them individually and assign them to an active camp.`;
+    if (!window.confirm(confirmation)) return;
+
     setPageError("");
     setNotice("");
-    if (liveClient) {
-      setSaving(true);
-      const { error } = await liveClient.from("camps").delete().eq("id", camp.id);
-      if (error) {
-        setPageError(`Could not delete camp: ${error.message}`);
-        setSaving(false);
-        return;
+    setSaving(true);
+    try {
+      let archivedCount = remainingCount;
+      if (liveClient) {
+        const { data, error } = await liveClient.rpc("set_camp_archived", {
+          p_camp_id: camp.id,
+          p_archived: shouldArchive,
+        });
+        if (error) throw new Error(error.message);
+        archivedCount = Number(data ?? 0);
       }
-    }
 
-    const removedSessions = new Set(sessions.filter((item) => item.campId === camp.id).map((item) => item.id));
-    setCamps((current) => current.filter((item) => item.id !== camp.id));
-    setRegistrations((current) => current.filter((item) => item.campId !== camp.id));
-    setSessions((current) => current.filter((item) => item.campId !== camp.id));
-    setAttendance((current) => current.filter((item) => !removedSessions.has(item.sessionId)));
-    setSelectedId((current) => current === camp.id ? "" : current);
-    if (searchParams.get("id") === camp.id) window.history.replaceState(null, "", "/camps");
-    setNotice("Camp deleted.");
-    setSaving(false);
+      const archivedAt = shouldArchive ? new Date().toISOString() : "";
+      setCamps((current) => current.map((item) => item.id === camp.id ? { ...item, archivedAt } : item));
+      if (shouldArchive) {
+        setParticipants((current) => current.map((item) => remainingParticipantIds.has(item.id) ? { ...item, archivedAt } : item));
+        setRegistrations((current) => current.map((item) => remainingParticipantIds.has(item.participantId)
+          ? { ...item, status: "withdrawn", membershipStatus: "inactive", isPrimary: false }
+          : item));
+      }
+
+      if (liveClient) {
+        try {
+          const data = await loadCampData(liveClient);
+          setCamps(data.camps);
+          setParticipants(data.participants);
+          setRegistrations(data.registrations);
+          setSessions(data.sessions);
+          setAttendance(data.attendance);
+        } catch (error) {
+          setPageError(`Camp ${shouldArchive ? "archived" : "restored"}, but the page could not refresh: ${error instanceof Error ? error.message : "Unknown error"}`);
+        }
+      }
+
+      setShowArchived(shouldArchive);
+      setNotice(shouldArchive
+        ? `Camp archived. ${archivedCount} remaining client${archivedCount === 1 ? "" : "s"} also archived; moved clients stayed active.`
+        : "Camp restored. Clients archived with it remain archived until individually restored and assigned to an active camp.");
+    } catch (error) {
+      setPageError(`Could not ${shouldArchive ? "archive" : "restore"} camp: ${error instanceof Error ? error.message : "Unknown error"}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function setSuccessor(camp: Camp, nextCampId: string) {
@@ -209,9 +260,10 @@ function CampRoster() {
   const regs = registrations.map((registration) => withExpiry(registration, today));
   const participantById = new Map(participants.map((item) => [item.id, item]));
 
+  const visibleCamps = camps.filter((camp) => Boolean(camp.archivedAt) === showArchived);
   const orderedCamps = [
-    ...camps.filter((camp) => camp.endDate >= today),
-    ...camps.filter((camp) => camp.endDate < today).reverse(),
+    ...visibleCamps.filter((camp) => camp.endDate >= today),
+    ...visibleCamps.filter((camp) => camp.endDate < today).reverse(),
   ];
   const selected = camps.find((camp) => camp.id === selectedId) ?? orderedCamps[0];
 
@@ -223,7 +275,7 @@ function CampRoster() {
   const outstanding = awaiting.reduce((sum, item) => sum + item.amount, 0);
 
   const sessionState = (item: CampSession): SessionState =>
-    item.status === "cancelled" ? "cancelled" : item.date < today ? "done" : item.date === today ? "today" : "upcoming";
+    item.status === "cancelled" ? "cancelled" : item.status === "completed" || item.date < today ? "done" : item.date === today ? "today" : "upcoming";
   const campSessions = sortSessions(sessions.filter((item) => selected && item.campId === selected.id));
   const heldSessions = campSessions.filter((item) => item.status !== "cancelled");
   const cancelledCount = campSessions.length - heldSessions.length;
@@ -232,7 +284,7 @@ function CampRoster() {
   const campRate = campAttendance.length ? Math.round((campAttendance.filter((item) => item.status === "present").length / campAttendance.length) * 100) : null;
   const doneCount = heldSessions.filter((item) => item.date < today).length;
   const upcomingCount = heldSessions.length - doneCount;
-  const nextSession = heldSessions.find((item) => item.date >= today);
+  const nextSession = heldSessions.find((item) => item.status !== "completed" && item.date >= today);
 
   const sessionsByDay = new Map<string, CampSession[]>();
   campSessions.forEach((item) => sessionsByDay.set(item.date, [...(sessionsByDay.get(item.date) ?? []), item]));
@@ -268,7 +320,7 @@ function CampRoster() {
     .sort((a, b) => (statusOrder[a.registration.status] - statusOrder[b.registration.status]) || fullName(a.athlete!).localeCompare(fullName(b.athlete!)));
 
   const campStatus = selected
-    ? selected.endDate < today ? "Completed" : enrolled >= selected.capacity ? "Full" : enrolled / selected.capacity >= 0.85 ? "Almost full" : "Open"
+    ? selected.archivedAt ? "Archived" : selected.endDate < today ? "Completed" : enrolled >= selected.capacity ? "Full" : enrolled / selected.capacity >= 0.85 ? "Almost full" : "Open"
     : "";
   const chips: { value: StatusFilter; label: string; count: number }[] = [
     { value: "all", label: "All", count: campRegs.length },
@@ -283,15 +335,21 @@ function CampRoster() {
     return participants
       .filter((athlete) => recorded.has(athlete.id) || regs.some((item) =>
         item.participantId === athlete.id && item.campId === target.campId &&
+        item.membershipStatus === "active" &&
         (item.status === "registered" || (item.status === "expired" && Boolean(item.paidOn) && item.expiresOn >= target.date))))
       .sort((a, b) => a.lastName.localeCompare(b.lastName));
   };
 
   const attendanceSession = modal?.type === "attendance" ? sessions.find((item) => item.id === modal.sessionId) : undefined;
-  const attendanceRoster = attendanceSession ? rosterFor(attendanceSession) : [];
+  const attendanceRoster = attendanceSession
+    ? [...new Map([
+      ...rosterFor(attendanceSession),
+      ...participants.filter((athlete) => attendanceVisitorIds.includes(athlete.id)),
+    ].map((athlete) => [athlete.id, athlete])).values()]
+    : [];
   const cancelTarget = modal?.type === "cancel" ? sessions.find((item) => item.id === modal.sessionId) : undefined;
   const draftCount = (status: AttendanceStatus) => Object.values(attendanceDraft).filter((value) => value === status).length;
-  const days = selected ? campDays(selected) : [];
+  const multiDays = sessionDatesInRange(multiStartDate, multiEndDate, multiWeekdays);
 
   async function saveSessionForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -352,32 +410,62 @@ function CampRoster() {
     closeModal();
   }
 
-  async function deleteSelectedSessions() {
+  async function deleteSession(target: CampSession) {
+    if (attendance.some((item) => item.sessionId === target.id)) {
+      const message = "This session has attendance history and cannot be deleted. Cancel it instead to preserve the records.";
+      if (modal?.type === "attendance") setFormError(message);
+      else setPageError(message);
+      return;
+    }
+    if (!window.confirm(`Permanently delete “${target.title}” on ${formatDateYear(target.date)}? This cannot be undone.`)) return;
+    setPageError("");
+    setFormError("");
+    setSaving(true);
+    try {
+      if (liveClient) {
+        const { error } = await liveClient.from("sessions").delete().eq("id", target.id);
+        if (error) {
+          const message = `Could not delete session: ${error.message}`;
+          if (modal?.type === "attendance") setFormError(message);
+          else setPageError(message);
+          return;
+        }
+      }
+      setSessions((current) => current.filter((item) => item.id !== target.id));
+      setSelectedSessions((current) => current.filter((id) => id !== target.id));
+      setNotice(`Deleted “${target.title}”.`);
+      closeModal();
+    } catch (problem) {
+      const message = problem instanceof Error ? `Could not delete session: ${problem.message}` : "Could not delete session.";
+      if (modal?.type === "attendance") setFormError(message);
+      else setPageError(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelSelectedSessions() {
     if (!selected || !selectedSessions.length) return;
     const ids = campSessions.filter((item) => selectedSessions.includes(item.id)).map((item) => item.id);
-    const marks = attendance.filter((item) => ids.includes(item.sessionId)).length;
-    if (!ids.length || !window.confirm(`Permanently delete ${ids.length} session(s) and ${marks} associated attendance record(s)? This cannot be undone.`)) return;
+    if (!ids.length || !window.confirm(`Cancel ${ids.length} session(s)? Their attendance and history will be retained.`)) return;
     setSaving(true);
     setFormError("");
     if (liveClient) {
-      const { data, error } = await liveClient.from("sessions").delete().eq("camp_id", selected.id).in("id", ids).select("id");
+      const { data, error } = await liveClient.from("sessions")
+        .update({ status: "cancelled", cancel_reason: "Cancelled from camp schedule" })
+        .eq("camp_id", selected.id).in("id", ids).select("id");
       if (error || !data || data.length !== ids.length) {
-        setFormError(`Could not delete all sessions: ${error?.message ?? "Some sessions were not found. Reload and try again."}`);
-        if (data?.length) {
-          const deleted = new Set(data.map((item) => item.id));
-          setSessions((current) => current.filter((item) => !deleted.has(item.id)));
-          setAttendance((current) => current.filter((item) => !deleted.has(item.sessionId)));
-          setSelectedSessions((current) => current.filter((id) => !deleted.has(id)));
-        }
+        setFormError(`Could not cancel all sessions: ${error?.message ?? "Some sessions were not found. Reload and try again."}`);
         setSaving(false);
         return;
       }
     }
-    setSessions((current) => current.filter((item) => !ids.includes(item.id)));
-    setAttendance((current) => current.filter((item) => !ids.includes(item.sessionId)));
+    setSessions((current) => current.map((item) => ids.includes(item.id)
+      ? { ...item, status: "cancelled", cancelReason: "Cancelled from camp schedule" }
+      : item));
     setSelectedSessions([]);
     setSaving(false);
-    setNotice(`Deleted ${ids.length} session(s) and ${marks} attendance record(s).`);
+    setNotice(`Cancelled ${ids.length} session(s). Attendance history was retained.`);
     closeModal();
   }
 
@@ -407,7 +495,7 @@ function CampRoster() {
         if (error || !data) { setFormError(`Could not create athlete: ${error?.message ?? "No athlete was returned."}`); setSaving(false); return; }
         id = data.id;
       }
-      athlete = { id, ...values, ...emptyHealth };
+      athlete = { id, ...values, ...emptyHealth, monthlyFeeOverride: null, monthlyFeeReason: "", archivedAt: "" };
       setParticipants((current) => [...current, athlete!]);
     } else {
       athlete = participants.find((item) => item.id === String(form.get("participantId")));
@@ -424,7 +512,8 @@ function CampRoster() {
       }
       setRegistrations((current) => current.map((item) => item.id === previous.id ? { ...item, status } : item));
     } else {
-      const result = await createRegistration(liveClient, selected, enrolled, athlete.id);
+      const hasPrimary = registrations.some((item) => item.participantId === athlete!.id && item.isPrimary);
+      const result = await createRegistration(liveClient, selected, enrolled, athlete.id, !hasPrimary);
       if (!result.registration) {
         setFormError(`${athleteMode === "new" ? "Athlete was created, but could not be added to the camp. Select the existing athlete to retry. " : ""}${result.error}`);
         if (athleteMode === "new") setAthleteMode("existing");
@@ -503,14 +592,6 @@ function CampRoster() {
     setSaving(true);
     setFormError("");
     if (liveClient) {
-      if (attendance.some((item) => item.sessionId === cancelTarget.id)) {
-        const cleared = await liveClient.from("attendance").delete().eq("session_id", cancelTarget.id);
-        if (cleared.error) {
-          setFormError(`Could not cancel session: ${cleared.error.message}`);
-          setSaving(false);
-          return;
-        }
-      }
       const { error } = await liveClient.from("sessions").update({ status: "cancelled", cancel_reason: reason || null }).eq("id", cancelTarget.id);
       if (error) {
         setFormError(`Could not cancel session: ${error.message}`);
@@ -518,7 +599,6 @@ function CampRoster() {
         return;
       }
     }
-    setAttendance((current) => current.filter((item) => item.sessionId !== cancelTarget.id));
     setSessions((current) => current.map((item) => item.id === cancelTarget.id ? { ...item, status: "cancelled", cancelReason: reason } : item));
     setNotice(`Cancelled “${cancelTarget.title}”. Use Reschedule to put it on another day.`);
     setSaving(false);
@@ -548,8 +628,12 @@ function CampRoster() {
       endTime: String(form.get("endTime")),
     };
 
+    if (multiStartDate < selected.startDate || multiEndDate > selected.endDate || multiStartDate > multiEndDate) {
+      setFormError(`Choose a valid date range within ${formatDate(selected.startDate)} – ${formatDate(selected.endDate)}.`);
+      return;
+    }
     if (multiDays.length === 0) {
-      setFormError("Select at least one day.");
+      setFormError("Choose at least one weekday that falls within the selected date range.");
       return;
     }
     for (const day of multiDays) {
@@ -585,25 +669,14 @@ function CampRoster() {
     closeModal();
   }
 
-  async function deleteSession(target: CampSession) {
-    if (!window.confirm(`Delete “${target.title}” on ${formatDateYear(target.date)}? Its attendance records will also be removed.`)) return;
-    setPageError("");
-    setNotice("");
-    if (liveClient) {
-      const { error } = await liveClient.from("sessions").delete().eq("id", target.id);
-      if (error) {
-        setPageError(`Could not delete session: ${error.message}`);
-        return;
-      }
-    }
-    setSessions((current) => current.filter((item) => item.id !== target.id));
-    setAttendance((current) => current.filter((item) => item.sessionId !== target.id));
-    closeModal();
-  }
-
   function openAttendance(target: CampSession) {
     const draft: Record<string, AttendanceStatus> = {};
-    attendance.filter((item) => item.sessionId === target.id).forEach((item) => { draft[item.participantId] = item.status; });
+    const records = attendance.filter((item) => item.sessionId === target.id);
+    records.forEach((item) => { draft[item.participantId] = item.status; });
+    const registeredIds = new Set(regs.filter((item) => item.campId === target.campId && item.membershipStatus === "active" && (
+      item.status === "registered" || (item.status === "expired" && Boolean(item.paidOn) && item.expiresOn >= target.date)
+    )).map((item) => item.participantId));
+    setAttendanceVisitorIds(records.map((record) => record.participantId).filter((id) => !registeredIds.has(id)));
     setAttendanceDraft(draft);
     openModal({ type: "attendance", sessionId: target.id });
   }
@@ -619,6 +692,10 @@ function CampRoster() {
 
   async function saveAttendance() {
     if (!attendanceSession) return;
+    if (attendanceSession.status === "cancelled") {
+      setFormError("Attendance cannot be finalized for a cancelled session.");
+      return;
+    }
     const sessionId = attendanceSession.id;
     const entries = Object.entries(attendanceDraft) as [string, AttendanceStatus][];
     const markedIds = entries.map(([participantId]) => participantId);
@@ -634,17 +711,40 @@ function CampRoster() {
       setSaving(false);
       return;
     }
+    if (liveClient) {
+      const { error } = await liveClient.from("sessions").update({ status: "completed" }).eq("id", sessionId);
+      if (error) {
+        setAttendance((current) => [
+          ...current.filter((item) => item.sessionId !== sessionId),
+          ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
+        ]);
+        setFormError(`Attendance was saved, but the session could not be marked completed: ${error.message}`);
+        setSaving(false);
+        return;
+      }
+    }
     setAttendance((current) => [
       ...current.filter((item) => item.sessionId !== sessionId),
       ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
     ]);
+    setSessions((current) => current.map((item) => item.id === sessionId ? { ...item, status: "completed" } : item));
     setNotice(`Saved attendance for “${attendanceSession.title}”.`);
     setSaving(false);
     closeModal();
   }
 
   function openMulti(source?: CampSession) {
-    setMultiDays(source || !selected ? [] : defaultSessionDays(selected));
+    if (selected) {
+      setMultiStartDate(source?.date ?? selected.startDate);
+      setMultiEndDate(selected.endDate);
+      const locationDefaults = defaultSessionWeekdays(selected.location);
+      const defaultWeekdays = selected.regularDays.length ? selected.regularDays : locationDefaults ?? weekdayValues;
+      setMultiWeekdays(source ? [] : defaultWeekdays);
+    } else {
+      setMultiStartDate("");
+      setMultiEndDate("");
+      setMultiWeekdays([]);
+    }
     openModal({ type: "multi", source });
   }
 
@@ -653,8 +753,8 @@ function CampRoster() {
     openModal({ type: "cancel", sessionId: target.id });
   }
 
-  function toggleDay(day: string) {
-    setMultiDays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day]);
+  function toggleWeekday(day: number) {
+    setMultiWeekdays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day]);
   }
 
   const sessionModal = modal?.type === "session" ? modal : undefined;
@@ -663,7 +763,7 @@ function CampRoster() {
   const cancelHasAttendance = cancelTarget ? attendance.some((item) => item.sessionId === cancelTarget.id) : false;
 
   return (
-    <AppShell active="camps" breadcrumb="Camps" campCount={camps.length} athleteCount={participants.length}>
+    <AppShell active="camps" breadcrumb="Camps" campCount={camps.filter((camp) => !camp.archivedAt).length} athleteCount={participants.filter((person) => !person.archivedAt).length}>
       <div className="dashboard-content">
         <ModuleHeading
           eyebrow="PROGRAMS"
@@ -683,15 +783,19 @@ function CampRoster() {
 
         <div className="athlete-layout">
           <aside className="panel athlete-list-panel" aria-label="Camps">
+            <div className="chip-row camp-archive-toggle" role="group" aria-label="Camp archive filter">
+              <button aria-pressed={!showArchived} className={`chip ${!showArchived ? "chip-active" : ""}`} onClick={() => setShowArchived(false)} type="button">Active</button>
+              <button aria-pressed={showArchived} className={`chip ${showArchived ? "chip-active" : ""}`} onClick={() => setShowArchived(true)} type="button">Archived</button>
+            </div>
             <div className="athlete-list athlete-list-tall">
-              {orderedCamps.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : "No camps yet. Use New camp to create your first program."}</div>}
+              {orderedCamps.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : showArchived ? "No archived camps." : "No camps yet. Use New camp to create your first program."}</div>}
               {orderedCamps.map((camp) => {
                 const paid = regs.filter((item) => item.campId === camp.id && item.status === "registered").length;
                 return (
                   <button className={`athlete-item camp-item ${selected?.id === camp.id ? "athlete-item-active" : ""}`} key={camp.id} onClick={() => selectCamp(camp.id)} type="button">
                     <span className="athlete-item-copy">
                       <strong>{camp.name}</strong>
-                      <span>{formatDate(camp.startDate)} – {formatDate(camp.endDate)} · {paid}/{camp.capacity} active{camp.endDate < today ? " · ended" : ""}</span>
+                      <span>{formatDate(camp.startDate)} – {formatDate(camp.endDate)} · {camp.archivedAt ? "Archived" : `${paid}/${camp.capacity} active${camp.endDate < today ? " · ended" : ""}`}</span>
                     </span>
                   </button>
                 );
@@ -715,9 +819,9 @@ function CampRoster() {
                     </p>
                   </div>
                   <div className="camp-header-actions">
-                    <Link className="secondary-button" href={`/participants?camp=${selected.id}`}>Open in athlete records</Link>
+                    <Link className="secondary-button" href={`/participants?camp=${selected.id}`}>Select & move clients</Link>
                     <Link className="secondary-button" href={`/?editCamp=${selected.id}`}>Edit camp</Link>
-                    <button className="row-delete" disabled={saving} onClick={() => deleteCamp(selected)} type="button">Delete camp</button>
+                    <button className={selected.archivedAt ? "secondary-button" : "row-delete"} disabled={saving} onClick={() => void toggleCampArchive(selected)} type="button">{selected.archivedAt ? "Restore camp" : "Archive camp"}</button>
                   </div>
                 </section>
 
@@ -726,7 +830,7 @@ function CampRoster() {
                     <label>Next monthly camp
                       <select value={selected.nextCampId ?? ""} disabled={saving || Boolean(selected.rolledOverAt)} onChange={(event) => setSuccessor(selected, event.target.value)}>
                         <option value="">No automatic rollover</option>
-                        {camps.filter((camp) => camp.id !== selected.id && camp.startDate > selected.endDate)
+                        {camps.filter((camp) => !camp.archivedAt && camp.id !== selected.id && camp.startDate > selected.endDate)
                           .map((camp) => <option key={camp.id} value={camp.id}>{camp.name} ({camp.startDate} – {camp.endDate})</option>)}
                       </select>
                     </label>
@@ -775,6 +879,12 @@ function CampRoster() {
                     </div>
                   )}
 
+                  <div className="camp-calendar-period" aria-label="Calendar month range">
+                    <CalendarDays size={15} aria-hidden="true" />
+                    <span>Months shown</span>
+                    <strong>{campMonthRange(selected)}</strong>
+                    <span className="camp-calendar-period-dates">{formatDateYear(selected.startDate)} – {formatDateYear(selected.endDate)}</span>
+                  </div>
                   <div className="calendar" role="grid" aria-label={`${selected.name} calendar`}>
                     <div className="cal-grid cal-head" role="row">{weekdayHeads.map((name) => <span key={name} role="columnheader">{name}</span>)}</div>
                     {weeks.map((week) => (
@@ -875,7 +985,7 @@ function CampRoster() {
                             {state !== "cancelled" && <button className="row-edit" type="button" onClick={() => openModal({ type: "session", editing: item })}>Edit</button>}
                             {state !== "cancelled" && <button className="row-edit" type="button" onClick={() => openMulti(item)}>Duplicate</button>}
                             {state !== "cancelled" && <button className="row-delete" type="button" onClick={() => openCancel(item)}>Cancel session</button>}
-                            <button className="row-delete" type="button" aria-label={`Delete ${item.title} on ${formatDate(item.date)}`} onClick={() => deleteSession(item)}>Delete</button>
+                            <button className="row-delete" disabled={saving} type="button" aria-label={`Delete ${item.title} on ${formatDate(item.date)}`} onClick={() => void deleteSession(item)}>Delete</button>
                           </div>
                         </article>
                       );
@@ -885,7 +995,7 @@ function CampRoster() {
 
                 <section className="panel detail-panel">
                   <div className="panel-heading">
-                    <div><h2>Athletes in this camp</h2><p>Select an athlete to open their full record.</p></div>
+                    <div><h2>Athletes in this camp</h2><p>{campRegs.length} assigned · View the roster or open it to select clients for a camp move.</p></div>
                     <button className="primary-button small-button" type="button" onClick={() => { setAthleteMode("new"); openModal({ type: "add-athlete" }); }}><Plus size={14} />Add athlete</button>
                   </div>
                   <div className="chip-row" role="group" aria-label="Filter by status">
@@ -945,9 +1055,9 @@ function CampRoster() {
               <div className="panel-actions"><button className="secondary-button" type="button" onClick={() => setSelectedSessions(campSessions.map((item) => item.id))}>Select all</button><button className="secondary-button" type="button" onClick={() => setSelectedSessions([])}>Clear selection</button></div>
               {campSessions.length === 0 && <p>No sessions in this camp.</p>}
               <div className="session-select-list">{campSessions.map((item) => <label className="session-select-item" key={item.id}><input type="checkbox" checked={selectedSessions.includes(item.id)} onChange={(event) => { const checked = event.target.checked; setSelectedSessions((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id)); }} /> <span>{formatDateYear(item.date)} · {item.startTime} · {item.title}{item.status === "cancelled" ? " (cancelled)" : ""}</span></label>)}</div>
-              <p>{selectedSessions.length} selected · {attendance.filter((item) => selectedSessions.includes(item.sessionId)).length} attendance records will be deleted.</p>
+              <p>{selectedSessions.length} selected · existing attendance history will be retained.</p>
               {formError && <p className="camp-alert" role="alert">{formError}</p>}
-              <div className="modal-actions"><button className="secondary-button" type="button" onClick={closeModal}>Close</button><button className="primary-button primary-button-warn" type="button" disabled={saving || !selectedSessions.length} onClick={deleteSelectedSessions}>{saving ? "Deleting…" : "Delete selected"}</button></div>
+              <div className="modal-actions"><button className="secondary-button" type="button" onClick={closeModal}>Close</button><button className="primary-button primary-button-warn" type="button" disabled={saving || !selectedSessions.length} onClick={cancelSelectedSessions}>{saving ? "Cancelling…" : "Cancel selected"}</button></div>
             </div>
           </section>
         </div>
@@ -959,7 +1069,7 @@ function CampRoster() {
             <div className="modal-heading"><div><h2 id="add-camp-athlete-title">Add athlete</h2><p>{selected.name} · {enrolled}/{selected.capacity} active places</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
             <form className="camp-form" onSubmit={saveCampAthlete}>
               <label>Athlete<select value={athleteMode} disabled={saving} onChange={(event) => { setAthleteMode(event.target.value === "existing" ? "existing" : "new"); setFormError(""); }}><option value="new">Create new athlete</option><option value="existing">Choose existing athlete</option></select></label>
-              {athleteMode === "existing" ? <label>Existing athlete<select name="participantId" required defaultValue=""><option value="">Select an athlete</option>{participants.filter((person) => !registrations.some((item) => item.campId === selected.id && item.participantId === person.id && item.status !== "withdrawn")).sort((a, b) => fullName(a).localeCompare(fullName(b))).map((person) => <option key={person.id} value={person.id}>{fullName(person)}</option>)}</select></label> : <>
+              {athleteMode === "existing" ? <label>Existing client<select name="participantId" required defaultValue=""><option value="">Select a client</option>{participants.filter((person) => !person.archivedAt && !registrations.some((item) => item.campId === selected.id && item.participantId === person.id && item.status !== "withdrawn")).sort((a, b) => fullName(a).localeCompare(fullName(b))).map((person) => <option key={person.id} value={person.id}>{fullName(person)}</option>)}</select></label> : <>
                 <div className="form-row"><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name <span className="optional-label">Optional</span><input name="lastName" maxLength={80} /></label></div>
                 <div className="form-row"><label>Email<input name="email" type="email" /></label><label>Phone<input name="phone" type="tel" /></label></div>
                 <div className="form-row"><label>Guardian name<input name="guardianName" /></label><label>Guardian email<input name="guardianEmail" type="email" /></label></div>
@@ -999,7 +1109,7 @@ function CampRoster() {
               <div className="chip-row">
                 {reasonSuggestions.map((reason) => <button className="chip" key={reason} onClick={() => setCancelReason(reason)} type="button">{reason}</button>)}
               </div>
-              <p className="field-hint">The session stays on the calendar marked as cancelled, so you can reschedule it later. {cancelHasAttendance ? "Attendance already recorded for it will be removed." : ""}</p>
+              <p className="field-hint">The session stays on the calendar marked as cancelled, so you can reschedule it later. {cancelHasAttendance ? "Existing attendance records will be retained for history." : ""}</p>
               {formError && <p className="camp-alert" role="alert">{formError}</p>}
               <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Keep session</button><button className="primary-button primary-button-warn" disabled={saving} type="submit">{saving ? "Saving…" : "Cancel session"}</button></div>
             </form>
@@ -1014,37 +1124,37 @@ function CampRoster() {
             <form className="camp-form" onSubmit={saveMulti}>
               <label>Session title<input autoFocus defaultValue={multiSource?.title} name="title" placeholder="e.g. Morning training" required maxLength={120} /></label>
               <div className="form-row"><label>Start time<input defaultValue={multiSource?.startTime ?? "20:00"} name="startTime" type="time" required /></label><label>End time<input defaultValue={multiSource?.endTime ?? "21:00"} name="endTime" type="time" required /></label></div>
+              <div className="form-row">
+                <label>Start date<input type="date" min={selected.startDate} max={selected.endDate} onChange={(event) => setMultiStartDate(event.target.value)} required value={multiStartDate} /></label>
+                <label>End date<input type="date" min={selected.startDate} max={selected.endDate} onChange={(event) => setMultiEndDate(event.target.value)} required value={multiEndDate} /></label>
+              </div>
               <div>
                 <div className="day-picker-head">
-                  <span>Select weekdays</span>
+                  <span>Repeat on</span>
                   <span className="day-picker-tools">
-                    {weekdayHeads.map((weekday, index) => (
-                      <button className="text-link" type="button" key={weekday} onClick={() => {
-                        const weekdayDays = days.filter((day) => (new Date(`${day}T12:00:00`).getDay() + 6) % 7 === index);
-                        setMultiDays((current) => weekdayDays.every((day) => current.includes(day))
-                          ? current.filter((day) => !weekdayDays.includes(day))
-                          : [...new Set([...current, ...weekdayDays])]);
-                      }}>{weekday}</button>
-                    ))}
+                    <button className="text-link" type="button" onClick={() => setMultiWeekdays(weekdayValues)}>Select all</button>
+                    <button className="text-link" type="button" onClick={() => setMultiWeekdays([])}>Clear</button>
                   </span>
+                </div>
+                <div className="chip-row" role="group" aria-label="Repeat on weekdays">
+                  {weekdayHeads.map((weekday, index) => {
+                    const value = weekdayValues[index];
+                    return <button aria-pressed={multiWeekdays.includes(value)} className={`chip ${multiWeekdays.includes(value) ? "chip-active" : ""}`} type="button" key={weekday} onClick={() => toggleWeekday(value)}>{weekday}</button>;
+                  })}
                 </div>
                 <div className="day-picker-head">
-                  <span>Days ({multiDays.length} selected)</span>
-                  <span className="day-picker-tools">
-                    <button className="text-link" type="button" onClick={() => setMultiDays(days)}>Select whole camp</button>
-                    <button className="text-link" type="button" onClick={() => setMultiDays([])}>Clear</button>
-                  </span>
+                  <span>{multiDays.length} session{multiDays.length === 1 ? "" : "s"} will be created</span>
                 </div>
-                <div className="day-picker" role="group" aria-label="Camp days">
-                  {days.map((day) => (
-                    <label className={`day-option ${multiDays.includes(day) ? "day-option-on" : ""}`} key={day}>
-                      <input checked={multiDays.includes(day)} onChange={() => toggleDay(day)} type="checkbox" />
+                {multiDays.length > 0 && <div className="day-picker" aria-label="Generated session dates">
+                  {multiDays.slice(0, 14).map((day) => (
+                    <span className="day-option day-option-on" key={day}>
                       <span>{weekdayLabel(day)}</span><strong>{formatDate(day)}</strong>
                       {multiSource?.date === day && <em>original</em>}
-                    </label>
+                    </span>
                   ))}
-                </div>
-                <p className="field-hint">{multiSource ? "Days that already have this session at the same time" : "Days that already have a session at the same start time"} are skipped. Attendance is not copied.</p>
+                </div>}
+                {multiDays.length > 14 && <p className="field-hint">and {multiDays.length - 14} more dates…</p>}
+                <p className="field-hint">{multiSource ? "Matching sessions already at this time are skipped. Attendance is not copied." : "Matching sessions already at this time are skipped."} Dates are generated only within the selected camp range.</p>
               </div>
               {formError && <p className="camp-alert" role="alert">{formError}</p>}
               <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? "Saving…" : <><Plus size={17} />{multiSource ? "Duplicate" : "Add sessions"}</>}</button></div>
@@ -1058,8 +1168,20 @@ function CampRoster() {
         <div className="modal-backdrop" onMouseDown={backdropClose}>
           <section aria-labelledby="attendance-title" aria-modal="true" className="camp-modal attendance-modal" role="dialog">
             <div className="modal-heading"><div><span className="modal-icon"><Check size={18} /></span><h2 id="attendance-title">{attendanceSession.title}</h2><p>{formatLongDate(attendanceSession.date)} · {formatTime(attendanceSession.startTime).time} {formatTime(attendanceSession.startTime).period} – {formatTime(attendanceSession.endTime).time} {formatTime(attendanceSession.endTime).period}</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
+            <label className="attendance-visitor-select">Add visiting client
+              <select value="" onChange={(event) => {
+                const participantId = event.target.value;
+                if (participantId) setAttendanceVisitorIds((current) => [...new Set([...current, participantId])]);
+              }}>
+                <option value="">Choose a client from another camp</option>
+                {participants.filter((athlete) => !athlete.archivedAt && !attendanceRoster.some((item) => item.id === athlete.id))
+                  .sort((a, b) => fullName(a).localeCompare(fullName(b)))
+                  .map((athlete) => <option key={athlete.id} value={athlete.id}>{fullName(athlete)}</option>)}
+              </select>
+              <span className="field-hint">Visitors are recorded for this camp’s session only. Their primary camp stays unchanged.</span>
+            </label>
             {attendanceRoster.length === 0 ? (
-              <div className="empty-state">No active athletes are registered in this camp yet.</div>
+              <div className="empty-state">No clients on this roster yet. You can add a visiting client above.</div>
             ) : (
               <>
                 <div className="attendance-tools attendance-tools-wide">
@@ -1085,10 +1207,11 @@ function CampRoster() {
             )}
             {formError && <p className="camp-alert" role="alert">{formError}</p>}
             <div className="modal-actions attendance-actions">
-              <button className="camp-delete" onClick={() => deleteSession(attendanceSession)} type="button">Delete session</button>
+              <button className="camp-delete" onClick={() => openCancel(attendanceSession)} type="button">Cancel session</button>
+              <button className="camp-delete" disabled={saving} onClick={() => void deleteSession(attendanceSession)} type="button">Delete session</button>
               <span className="modal-actions-spacer" />
               <button className="secondary-button" onClick={closeModal} type="button">Cancel</button>
-              <button className="primary-button" disabled={saving || attendanceRoster.length === 0} onClick={saveAttendance} type="button">{saving ? "Saving…" : "Save attendance"}</button>
+              <button className="primary-button" disabled={saving || attendanceRoster.length === 0 || attendanceSession.status === "cancelled"} onClick={saveAttendance} type="button">{saving ? "Saving…" : attendanceSession.status === "completed" ? "Update attendance" : "Save & complete"}</button>
             </div>
           </section>
         </div>

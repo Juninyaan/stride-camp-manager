@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, CalendarDays, Clock3, CreditCard, Menu, Plus, Search, UserRound, Users, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Menu, Plus, Search, Settings, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "overview" | "camps" | "schedule" | "trainer-calendar" | "athletes" | "trainers" | "payments";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "settings";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -37,23 +37,17 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
 
         <nav aria-label="Main navigation" className="main-nav">
           <div className="nav-section">
-            <p className="nav-label">WORKSPACE</p>
-            <Link aria-current={active === "overview" ? "page" : undefined} className={`nav-link ${active === "overview" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Overview</Link>
-          </div>
-          <div className="nav-section">
-            <p className="nav-label">PROGRAMS</p>
+            <p className="nav-label">MAIN MENU</p>
+            <Link aria-current={active === "dashboard" ? "page" : undefined} className={`nav-link ${active === "dashboard" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Dashboard</Link>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
-            <Link aria-current={active === "schedule" ? "page" : undefined} className={`nav-link ${active === "schedule" ? "nav-link-active" : ""}`} href="/schedule" onClick={closeNav}><Clock3 size={18} />Schedule</Link>
-            <Link aria-current={active === "trainer-calendar" ? "page" : undefined} className={`nav-link ${active === "trainer-calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><CalendarDays size={18} />Trainer calendar</Link>
-          </div>
-          <div className="nav-section">
-            <p className="nav-label">PEOPLE</p>
-            <Link aria-current={active === "trainers" ? "page" : undefined} className={`nav-link ${active === "trainers" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><UserRound size={18} />Trainers</Link>
-            <Link aria-current={active === "athletes" ? "page" : undefined} className={`nav-link ${active === "athletes" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Athletes<span className="nav-count">{athleteCount}</span></Link>
-          </div>
-          <div className="nav-section">
-            <p className="nav-label">FINANCE</p>
+            <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
+            <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
             <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments</Link>
+            <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
+          </div>
+          <div className="nav-section">
+            <p className="nav-label">SETTINGS</p>
+            <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
           </div>
         </nav>
 
@@ -89,7 +83,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
               <summary className="primary-button"><Plus size={16} />Create</summary>
               <div className="create-menu-panel" role="group" aria-label="Create new">
                 <Link href="/?new=camp" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setNavOpen(false); }}><CalendarDays size={16} />New camp</Link>
-                <Link href="/?new=athlete" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setNavOpen(false); }}><Users size={16} />Add athlete</Link>
+                <Link href="/?new=athlete" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setNavOpen(false); }}><Users size={16} />Add client</Link>
                 <Link href="/?new=session" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setNavOpen(false); }}><Clock3 size={16} />Add session</Link>
               </div>
             </details>

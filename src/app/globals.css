@@ -365,6 +365,9 @@ a { color: inherit; text-decoration: none; }
 .primary-button-warn:hover { background: #9a5240; }
 
 .calendar { display: grid; gap: 4px; margin-top: 4px; }
+.camp-calendar-period { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid #e8ebe6; border-radius: 8px; background: #fafbf9; color: #788278; font-size: 10px; }
+.camp-calendar-period strong { color: #36433a; font-size: 11px; font-weight: 650; }
+.camp-calendar-period-dates { margin-left: auto; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-head span { padding: 2px 4px; color: #9aa19a; font-size: 9px; font-weight: 650; letter-spacing: .6px; text-transform: uppercase; }
 .cal-day { min-height: 84px; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 5px; border: 1px solid #e8ebe6; border-radius: 8px; background: #fff; cursor: pointer; transition: border-color .12s, background .12s; }
@@ -663,10 +666,16 @@ a { color: inherit; text-decoration: none; }
 .monthly-calendar-day > header { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 7px; color: #354137; font-size: 12px; font-weight: 650; }
 .monthly-calendar-day > header small { color: #879087; font-size: 8px; font-weight: 500; }
 .monthly-day-sessions { display: grid; gap: 4px; padding: 0 5px 5px; }
-.monthly-session-card { display: grid; gap: 2px; min-width: 0; padding: 5px; border-left: 2px solid #3c9b95; border-radius: 3px; background: #f3f8f7; color: #506052; font-size: 8px; line-height: 1.35; overflow-wrap: anywhere; }
+.monthly-session-card { display: grid; width: 100%; gap: 2px; min-width: 0; padding: 5px; border: 0; border-left: 2px solid #3c9b95; border-radius: 3px; background: #f3f8f7; color: #506052; font: inherit; font-size: 8px; line-height: 1.35; text-align: left; overflow-wrap: anywhere; cursor: grab; }
+.monthly-session-card:active { cursor: grabbing; }
+.monthly-session-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .monthly-session-card strong { color: #33493e; font-size: 8px; }
 .monthly-session-card > span { overflow: hidden; text-overflow: ellipsis; }
 .monthly-session-card b { color: #59715e; }
+.monthly-session-hint { font-size: 7px; opacity: .8; }
+.monthly-day-header-actions { display: flex; align-items: center; gap: 5px; }
+.monthly-add-session { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-raised); color: var(--gold-bright); font-size: 8px; cursor: pointer; }
+.monthly-calendar-drop-target { border-color: var(--gold) !important; background: #292416 !important; box-shadow: inset 0 0 0 1px var(--gold); }
 .monthly-session-cancelled { border-color: #b0b4b1; background: #f3f4f3; color: #929892; text-decoration: line-through; }
 .monthly-empty-hint { padding: 24px; color: #818a82; font-size: 12px; text-align: center; }
 .monthly-roster-list { display: grid; gap: 14px; }
@@ -681,6 +690,19 @@ a { color: inherit; text-decoration: none; }
 .monthly-roster-table tr:last-child td { border-bottom: 0; }
 .monthly-planner-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; }
 .monthly-planner-form { gap: 14px; }
+.monthly-advanced-options { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); }
+.monthly-advanced-options > summary { color: var(--gold-bright); font-size: 10px; font-weight: 650; cursor: pointer; }
+.monthly-advanced-options[open] { display: grid; gap: 12px; }
+.monthly-camp-advanced { padding: 0; border: 0; background: transparent; }
+.monthly-camp-advanced > summary { font-size: 9px; }
+.monthly-trainer-options { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.camp-form .monthly-trainer-option { display: inline-flex; align-items: center; gap: 5px; width: fit-content; margin: 0; color: var(--text-secondary); font-size: 9px; font-weight: 500; }
+.monthly-trainer-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--gold); }
+.monthly-helper-fieldset { display: grid; gap: 7px; }
+.monthly-session-modal { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; }
+.monthly-session-form { gap: 12px; }
+.monthly-unassign-button { color: #d78a72; }
+.monthly-edit-session { color: var(--gold-bright); }
 .monthly-plan-camps { display: grid; gap: 8px; max-height: 390px; overflow-y: auto; }
 .monthly-plan-camp { min-width: 0; padding: 10px; border: 1px solid #e5e9e3; border-radius: 8px; background: #fff; }
 .monthly-plan-camp-selected { border-color: #b8cdb8; background: #fbfdfb; }
@@ -970,6 +992,8 @@ body, .app-shell, .main-content, .dashboard-content {
 .cal-day, .cal-day-out, .cal-day-selected, .cal-day-drop { border-color: var(--border); background: var(--surface-raised); }
 .cal-day-selected, .cal-day-drop { border-color: var(--gold); background: #292416; }
 .cal-date, .cal-chip, .cal-summary { color: var(--text-secondary); }
+.app-shell .camp-calendar-period { border-color: var(--border); background: var(--surface-raised); color: var(--text-secondary); }
+.app-shell .camp-calendar-period strong { color: var(--gold-bright) !important; }
 .cal-legend, .cal-more, .day-session-head span:not(.sess-badge), .detail-line { color: var(--text-secondary); }
 .session-marker, .session-mint, .session-peach, .session-lavender { background: var(--gold); }
 .date-tile, .today-pill { background: var(--gold-dark); color: var(--gold-bright); }
@@ -1052,6 +1076,12 @@ body, .app-shell, .main-content, .dashboard-content {
 .cal-day-out { background: #111112; }
 .cal-day-out .cal-date { color: #716c60; }
 .cal-chip-upcoming, .cal-chip-today, .cal-chip-done, .cal-chip-cancelled, .cal-summary-good, .cal-summary-mid, .cal-summary-low, .cal-summary-none { color: var(--gold-bright); background: #292416; }
+.athlete-item-select { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.athlete-item > input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 0; accent-color: var(--gold); }
+.client-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--text-primary); font-size: 10px; }
+.client-bulk-actions .text-link { font-size: 10px; }
+.attendance-visitor-select { display: grid; gap: 6px; margin: 0 0 12px; color: var(--text-secondary); font-size: 10px; font-weight: 600; }
+.attendance-visitor-select select { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--text-primary); font: inherit; }
 .attendance-list, .schedule-agenda-list, .schedule-agenda-item, .overview-session-row { border-color: var(--border); }
 .day-session-head strong, .overview-session-copy strong, .attention-link strong, .registration-row strong { color: var(--text-primary); }
 .day-session-head span:not(.sess-badge), .overview-session-copy span, .attention-link small, .registration-row span { color: var(--text-secondary); }
@@ -1086,4 +1116,44 @@ body, .app-shell, .main-content, .dashboard-content {
   .monthly-calendar-weekdays, .monthly-calendar-grid { gap: 2px; padding-right: 0; padding-left: 0; }
   .monthly-session-card { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .monthly-roster-panel { break-inside: avoid; margin-bottom: 16px; }
+}
+
+.report-month-select { margin: 0; }
+.report-month-select input { min-height: 36px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--text-primary); padding: 0 9px; }
+.report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.report-panel { min-width: 0; overflow: hidden; padding: 17px; }
+.report-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.report-panel-heading h2 { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 650; }
+.report-panel-heading p { margin: 5px 0 0; color: var(--text-secondary); font-size: 11px; }
+.report-panel-heading > svg { flex: none; color: var(--gold); }
+.report-panel .participant-table-wrap { margin: 0 -17px -17px; }
+.report-panel .participant-table th, .report-panel .participant-table td { padding-right: 14px; padding-left: 14px; }
+.report-follow-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.report-follow-up > div { display: grid; gap: 5px; padding: 13px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-raised); }
+.report-follow-up span, .report-follow-up small { color: var(--text-secondary); font-size: 11px; }
+.report-follow-up strong { color: var(--text-primary); font-size: 22px; }
+.report-growth-list { display: grid; gap: 12px; padding-top: 6px; }
+.report-growth-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 26px; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 11px; }
+.report-growth-row strong { color: var(--text-primary); text-align: right; }
+.report-growth-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--surface-hover); }
+.report-growth-track > span { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.report-footnote { margin: 12px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .report-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.payment-view-tabs { margin: 0 0 18px; }
+.monthly-payment-toolbar { align-items: flex-start; }
+.monthly-payment-toolbar .chip-row { flex-wrap: wrap; }
+.monthly-payment-actions { flex-wrap: wrap; min-width: 210px; }
+.monthly-payment-history { display: grid; gap: 5px; max-width: 360px; margin-top: 8px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); }
+.monthly-payment-history p { display: grid; gap: 2px; margin: 0; color: var(--text-primary); font-size: 10px; }
+.monthly-payment-history p span, .monthly-payment-history > span { color: var(--text-secondary); font-size: 10px; }
+.monthly-rate-summary { margin: 0 0 14px; }
+
+@media (max-width: 760px) {
+  .monthly-payment-toolbar { flex-direction: column; }
+  .monthly-payment-toolbar .module-toolbar-filters { width: 100%; }
+  .monthly-payment-actions { min-width: 0; }
 }

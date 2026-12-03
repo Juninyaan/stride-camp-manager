@@ -31,6 +31,7 @@ import {
   withExpiry,
   type AttendanceRecord,
   type Camp,
+  type CampTransfer,
   type CampSession,
   type Participant,
   type Registration,
@@ -39,10 +40,22 @@ import {
 
 type Modal =
   | { type: "profile" }
+  | { type: "billing" }
+  | { type: "bulk-transfer" }
+  | { type: "bulk-membership" }
   | { type: "medical" }
   | { type: "vital" }
   | { type: "payment"; registrationId: string }
   | null;
+
+type MembershipAuditEntry = {
+  id: string;
+  participantId: string;
+  previousStatus: string;
+  newStatus: string;
+  reason: string;
+  createdAt: string;
+};
 
 const optionalNumber = (value: FormDataEntryValue | null) => {
   const text = String(value ?? "").trim();
@@ -57,6 +70,8 @@ function AthleteRecords() {
   const [camps, setCamps] = useState<Camp[]>(() => (client ? [] : seedData().camps));
   const [participants, setParticipants] = useState<Participant[]>(() => (client ? [] : seedData().participants));
   const [registrations, setRegistrations] = useState<Registration[]>(() => (client ? [] : seedData().registrations));
+  const [transfers, setTransfers] = useState<CampTransfer[]>(() => (client ? [] : seedData().transfers));
+  const [membershipHistory, setMembershipHistory] = useState<MembershipAuditEntry[]>([]);
   const [sessions, setSessions] = useState<CampSession[]>(() => (client ? [] : seedData().sessions));
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => (client ? [] : seedData().attendance));
   const [vitals, setVitals] = useState<VitalRecord[]>(() => (client ? [] : seedData().vitals));
@@ -64,24 +79,38 @@ function AthleteRecords() {
   const [dataLoading, setDataLoading] = useState(Boolean(client));
   const [saving, setSaving] = useState(false);
   const [pageError, setPageError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
   const [formError, setFormError] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [selectedId, setSelectedId] = useState(searchParams.get("id") ?? "");
   const [query, setQuery] = useState("");
   const [campFilter, setCampFilter] = useState(searchParams.get("camp") ?? "");
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!client || !session) return;
 
     let current = true;
-    loadCampData(client)
-      .then((data) => {
+    Promise.all([
+      loadCampData(client),
+      client.from("participant_membership_audit")
+        .select("id, participant_id, previous_status, new_status, reason, created_at")
+        .order("created_at", { ascending: false }).limit(1000),
+    ])
+      .then(([data, historyResult]) => {
         if (!current) return;
+        if (historyResult.error) throw new Error(historyResult.error.message);
         setPageError("");
         setCamps(data.camps);
         setParticipants(data.participants);
         setRegistrations(data.registrations);
+        setTransfers(data.transfers);
+        setMembershipHistory((historyResult.data ?? []).map((row) => ({
+          id: row.id, participantId: row.participant_id, previousStatus: row.previous_status,
+          newStatus: row.new_status, reason: row.reason, createdAt: row.created_at,
+        })));
         setSessions(data.sessions);
         setAttendance(data.attendance);
         setVitals(data.vitals);
@@ -136,28 +165,47 @@ function AthleteRecords() {
     syncUrl(id, campFilter);
   }
 
+  function toggleParticipantSelection(id: string) {
+    setSelectedParticipantIds((current) => current.includes(id)
+      ? current.filter((participantId) => participantId !== id)
+      : [...current, id]);
+  }
+
   function changeCampFilter(camp: string) {
     setCampFilter(camp);
+    setSelectedParticipantIds([]);
     syncUrl(selected?.id ?? "", camp);
   }
 
-  async function deleteAthlete(athlete: Participant) {
-    if (!window.confirm(`Remove ${fullName(athlete)}? Their registrations, payments, health records, and attendance will also be removed.`)) return;
+  async function toggleParticipantArchive(athlete: Participant) {
+    const shouldArchive = !athlete.archivedAt;
+    const action = shouldArchive ? "archive" : "restore";
+    if (!window.confirm(`${action === "archive" ? "Archive" : "Restore"} ${fullName(athlete)}? Their history will be retained.`)) return;
     setPageError("");
     if (liveClient) {
-      const { error } = await liveClient.from("participants").delete().eq("id", athlete.id);
+      const { data, error } = await liveClient.rpc("set_participant_archived", {
+        p_participant_id: athlete.id,
+        p_archived: shouldArchive,
+      });
       if (error) {
-        setPageError(`Could not remove athlete: ${error.message}`);
+        setPageError(`Could not ${action} client: ${error.message}`);
         return;
       }
+      const archivedAt = shouldArchive ? String(data ?? new Date().toISOString()) : "";
+      setParticipants((current) => current.map((item) => item.id === athlete.id ? { ...item, archivedAt } : item));
+    } else {
+      const archivedAt = shouldArchive ? new Date().toISOString() : "";
+      setParticipants((current) => current.map((item) => item.id === athlete.id ? { ...item, archivedAt } : item));
     }
-    setParticipants((current) => current.filter((item) => item.id !== athlete.id));
-    setRegistrations((current) => current.filter((item) => item.participantId !== athlete.id));
-    setAttendance((current) => current.filter((item) => item.participantId !== athlete.id));
-    setVitals((current) => current.filter((item) => item.participantId !== athlete.id));
-    setSelectedId("");
-    setShowAllHistory(false);
-    syncUrl("", campFilter);
+    if (shouldArchive) {
+      setSelectedParticipantIds((current) => current.filter((id) => id !== athlete.id));
+      setRegistrations((current) => current.map((item) => item.participantId === athlete.id
+        ? { ...item, status: "withdrawn", membershipStatus: "inactive", isPrimary: false }
+        : item));
+      setSelectedId("");
+      setShowAllHistory(false);
+      syncUrl("", campFilter);
+    }
   }
 
   const today = localDate();
@@ -170,7 +218,12 @@ function AthleteRecords() {
   });
 
   const statusOf = (participantId: string) => {
+    if (participants.find((item) => item.id === participantId)?.archivedAt) return "Archived";
     const own = regs.filter((item) => item.participantId === participantId);
+    const primary = own.find((item) => item.isPrimary);
+    if (primary?.membershipStatus === "paused") return "Paused";
+    if (primary?.membershipStatus === "inactive") return "Inactive";
+    if (primary?.membershipStatus === "active") return "Active";
     return own.some((item) => item.status === "registered") ? "Active"
       : own.some((item) => item.status === "pending") ? "Payment due"
       : own.some((item) => item.status === "waitlisted") ? "Waitlisted"
@@ -182,13 +235,32 @@ function AthleteRecords() {
     ? new Set(regs.filter((item) => item.campId === campFilter && item.status !== "withdrawn").map((item) => item.participantId))
     : null;
   const listed = participants.filter((item) =>
-    (!campMembers || campMembers.has(item.id)) && (!term || fullName(item).toLowerCase().includes(term)));
+    Boolean(item.archivedAt) === showArchived &&
+    (!campMembers || campMembers.has(item.id)) &&
+    (!term || fullName(item).toLowerCase().includes(term)));
+  const selectableListed = listed.filter((person) => !person.archivedAt && (!campFilter || regs.some((item) =>
+    item.participantId === person.id && item.campId === campFilter && item.isPrimary && item.status !== "withdrawn")));
+  const selectableListedIds = selectableListed.map((person) => person.id);
+  const allSelectableListedSelected = selectableListedIds.length > 0 &&
+    selectableListedIds.every((id) => selectedParticipantIds.includes(id));
+  const selectedOutsideVisible = selectedParticipantIds.filter((id) => !selectableListedIds.includes(id)).length;
+  const canSelectAllListed = allSelectableListedSelected || selectedOutsideVisible + selectableListedIds.length <= 100;
   const selected = participants.find((item) => item.id === selectedId) ?? listed[0] ?? participants[0];
   const filterCamp = campFilter ? campById.get(campFilter) : undefined;
+  const selectedHasPrimary = selectedParticipantIds.every((id) => regs.some((item) => item.participantId === id && item.isPrimary));
+  const selectedCampPrimary = !campFilter || selectedParticipantIds.every((id) => regs.some((item) =>
+    item.participantId === id && item.campId === campFilter && item.isPrimary && item.status !== "withdrawn"));
 
   const athleteRegs = selected
     ? regs.filter((item) => item.participantId === selected.id)
         .sort((a, b) => (campById.get(b.campId)?.startDate ?? "").localeCompare(campById.get(a.campId)?.startDate ?? ""))
+    : [];
+  const athleteTransfers = selected
+    ? transfers.filter((transfer) => transfer.participantId === selected.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    : [];
+  const athleteMembershipHistory = selected
+    ? membershipHistory.filter((entry) => entry.participantId === selected.id)
     : [];
   const isCompleted = (registration: Registration) => isCompletedRegistration(registration, campById.get(registration.campId), today);
   const campsCompleted = new Set(athleteRegs.filter(isCompleted).map((item) => item.campId)).size;
@@ -225,7 +297,7 @@ function AthleteRecords() {
   const weightTrend = trend((record) => record.weightKg, " kg");
 
   const registerableCamps = selected
-    ? camps.filter((camp) => camp.endDate >= today && !registrations.some((item) => item.participantId === selected.id && item.campId === camp.id && item.status !== "withdrawn"))
+    ? camps.filter((camp) => !camp.archivedAt && camp.endDate >= today && !registrations.some((item) => item.participantId === selected.id && item.campId === camp.id && item.status !== "withdrawn"))
     : [];
   const paymentRegistration = modal?.type === "payment" ? athleteRegs.find((item) => item.id === modal.registrationId) : undefined;
   const paymentCamp = paymentRegistration ? campById.get(paymentRegistration.campId) : undefined;
@@ -234,6 +306,119 @@ function AthleteRecords() {
     if (!liveClient) return "";
     const { error } = await liveClient.from("camp_registrations").update(row).eq("id", registration.id);
     return error ? error.message : "";
+  }
+
+  async function reloadWorkspace() {
+    if (!liveClient) throw new Error("Sign in to update client records.");
+    const [data, historyResult] = await Promise.all([
+      loadCampData(liveClient),
+      liveClient.from("participant_membership_audit")
+        .select("id, participant_id, previous_status, new_status, reason, created_at")
+        .order("created_at", { ascending: false }).limit(1000),
+    ]);
+    if (historyResult.error) throw new Error(historyResult.error.message);
+    setCamps(data.camps);
+    setParticipants(data.participants);
+    setRegistrations(data.registrations);
+    setTransfers(data.transfers);
+    setMembershipHistory((historyResult.data ?? []).map((row) => ({
+      id: row.id, participantId: row.participant_id, previousStatus: row.previous_status,
+      newStatus: row.new_status, reason: row.reason, createdAt: row.created_at,
+    })));
+    setSessions(data.sessions);
+    setAttendance(data.attendance);
+    setVitals(data.vitals);
+  }
+
+  async function saveBulkMembership(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!liveClient || !selectedParticipantIds.length) return;
+    const form = new FormData(event.currentTarget);
+    const status = String(form.get("status"));
+    const reason = String(form.get("reason") ?? "").trim();
+    if (!window.confirm(`Set ${selectedParticipantIds.length} client(s) to ${status}? This will update their primary camp membership.`)) return;
+    setSaving(true);
+    setFormError("");
+    setPageError("");
+    setActionNotice("");
+    const { data, error } = await liveClient.rpc("update_membership_status", {
+      p_participant_ids: selectedParticipantIds,
+      p_status: status,
+      p_reason: reason || null,
+    });
+    if (error) {
+      setFormError(`Could not update membership: ${error.message}`);
+      setSaving(false);
+      return;
+    }
+    try {
+      await reloadWorkspace();
+      setActionNotice(`Updated membership for ${Number(data)} client(s).`);
+      setSelectedParticipantIds([]);
+      closeModal();
+    } catch (error: unknown) {
+      setPageError(`Membership was updated, but refreshed data could not be loaded: ${error instanceof Error ? error.message : "Unknown error"}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveBulkTransfer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!liveClient || !selectedParticipantIds.length) return;
+    if (!selectedCampPrimary) {
+      setFormError(`Select clients whose primary camp is ${filterCamp?.name ?? "the selected camp"} before moving this batch.`);
+      return;
+    }
+    const form = new FormData(event.currentTarget);
+    const campId = String(form.get("campId"));
+    const effectiveOn = String(form.get("effectiveOn"));
+    const reason = String(form.get("reason") ?? "").trim();
+    const targetCamp = camps.find((camp) => camp.id === campId);
+    if (!targetCamp) { setFormError("Choose a destination camp."); return; }
+    if (!window.confirm(`${effectiveOn > today ? "Schedule" : "Transfer"} ${selectedParticipantIds.length} client(s) to ${targetCamp.name}?`)) return;
+    setSaving(true);
+    setFormError("");
+    setPageError("");
+    setActionNotice("");
+    const { data, error } = await liveClient.rpc("transfer_participants", {
+      p_participant_ids: selectedParticipantIds,
+      p_to_camp_id: campId,
+      p_effective_on: effectiveOn,
+      p_reason: reason || null,
+    });
+    if (error) {
+      setFormError(`Could not transfer clients: ${error.message}`);
+      setSaving(false);
+      return;
+    }
+    try {
+      await reloadWorkspace();
+      setActionNotice(effectiveOn > today
+        ? `Scheduled ${Number(data)} camp transfer(s) for ${formatDateYear(effectiveOn)}.`
+        : `Transferred ${Number(data)} client(s) to ${targetCamp.name}.`);
+      setSelectedParticipantIds([]);
+      closeModal();
+    } catch (error: unknown) {
+      setPageError(`Transfers were saved, but refreshed data could not be loaded: ${error instanceof Error ? error.message : "Unknown error"}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelScheduledTransfer(transfer: CampTransfer) {
+    if (transfer.status !== "scheduled" || !liveClient) return;
+    if (!window.confirm(`Cancel the transfer to ${campById.get(transfer.toCampId)?.name ?? "the selected camp"}?`)) return;
+    setPageError("");
+    const { error } = await liveClient.from("participant_camp_transfers")
+      .update({ status: "cancelled" })
+      .eq("id", transfer.id)
+      .eq("status", "scheduled");
+    if (error) {
+      setPageError(`Could not cancel scheduled transfer: ${error.message}`);
+      return;
+    }
+    setTransfers((current) => current.map((item) => item.id === transfer.id ? { ...item, status: "cancelled" } : item));
   }
 
   async function registerForCamp(event: FormEvent<HTMLFormElement>) {
@@ -251,7 +436,8 @@ function AthleteRecords() {
       if (failure) setPageError(`Could not register athlete: ${failure}`);
       else setRegistrations((current) => current.map((item) => item.id === previous.id ? { ...item, status } : item));
     } else {
-      const result = await createRegistration(liveClient, camp, enrolledByCamp.get(camp.id) ?? 0, selected.id);
+      const hasPrimary = registrations.some((item) => item.participantId === selected.id && item.isPrimary);
+      const result = await createRegistration(liveClient, camp, enrolledByCamp.get(camp.id) ?? 0, selected.id, !hasPrimary);
       if (result.registration) setRegistrations((current) => [...current, result.registration!]);
       else setPageError(`Could not register athlete: ${result.error}`);
     }
@@ -363,6 +549,42 @@ function AthleteRecords() {
     closeModal();
   }
 
+  async function saveBillingRate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const form = new FormData(event.currentTarget);
+    const rateText = String(form.get("monthlyFeeOverride") ?? "").trim();
+    const monthlyFeeOverride = rateText ? Number(rateText) : null;
+    const monthlyFeeReason = String(form.get("monthlyFeeReason") ?? "").trim();
+    if (monthlyFeeOverride !== null && (!Number.isFinite(monthlyFeeOverride) || monthlyFeeOverride < 0)) {
+      setFormError("Enter a valid monthly amount of zero or greater.");
+      return;
+    }
+    if (monthlyFeeOverride !== null && !monthlyFeeReason) {
+      setFormError("Add a reason for the recurring fee override.");
+      return;
+    }
+
+    setSaving(true);
+    setFormError("");
+    if (liveClient) {
+      const { error } = await liveClient.from("participants").update({
+        monthly_fee_override: monthlyFeeOverride,
+        monthly_fee_reason: monthlyFeeOverride === null ? null : monthlyFeeReason,
+      }).eq("id", selected.id);
+      if (error) {
+        setFormError(`Could not save monthly rate: ${error.message}`);
+        setSaving(false);
+        return;
+      }
+    }
+    setParticipants((current) => current.map((item) => item.id === selected.id
+      ? { ...item, monthlyFeeOverride, monthlyFeeReason: monthlyFeeOverride === null ? "" : monthlyFeeReason }
+      : item));
+    setSaving(false);
+    closeModal();
+  }
+
   async function saveMedical(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) return;
@@ -464,37 +686,48 @@ function AthleteRecords() {
 
   const paymentView = (registration: Registration) => registrationView(registration, campById.get(registration.campId), today);
 
+  function toggleListedSelection() {
+    const visibleIds = new Set(selectableListedIds);
+    if (allSelectableListedSelected) {
+      setSelectedParticipantIds((current) => current.filter((id) => !visibleIds.has(id)));
+      return;
+    }
+    if (!canSelectAllListed) {
+      setPageError("Bulk actions support up to 100 clients at a time. Clear some selected clients first.");
+      return;
+    }
+    setSelectedParticipantIds((current) => [...new Set([...current, ...selectableListedIds])]);
+  }
+
   const age = selected ? ageFrom(selected.dateOfBirth, today) : null;
   const attentionNotes = selected ? [selected.allergies && `Allergies: ${selected.allergies}`, selected.conditions && `Conditions: ${selected.conditions}`].filter(Boolean) : [];
 
   return (
     <AppShell
-      active="athletes"
-      breadcrumb="Athlete records"
-      campCount={camps.length}
-      athleteCount={participants.length}
+      active="clients"
+      breadcrumb="Clients"
+      campCount={camps.filter((camp) => !camp.archivedAt).length}
+      athleteCount={participants.filter((item) => !item.archivedAt).length}
     >
       <div className="dashboard-content">
         <ModuleHeading
           eyebrow="PEOPLE"
-          title="Athletes"
-          description="Search athlete profiles, review camp history, and manage health and attendance records."
+          title="Clients"
+          description="Search client profiles, review camp history, and manage health and attendance records."
           actions={
             <>
               {filterCamp && <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link>}
-              <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add athlete</Link>
+              <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add client</Link>
             </>
           }
         />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
+        {actionNotice && <p className="camp-alert camp-alert-info" role="status">{actionNotice}</p>}
         {dataLoading && <p className="camp-alert camp-alert-info" role="status">Loading your data…</p>}
 
         <ParticipantImport client={liveClient} camps={camps} participants={participants} registrations={registrations} onImported={async () => {
-          if (!liveClient) throw new Error("Sign in before importing.");
-          const data = await loadCampData(liveClient);
-          setCamps(data.camps); setParticipants(data.participants); setRegistrations(data.registrations);
-          setSessions(data.sessions); setAttendance(data.attendance); setVitals(data.vitals);
+          await reloadWorkspace();
         }} />
 
         <div className="athlete-layout">
@@ -506,16 +739,45 @@ function AthleteRecords() {
               </select>
             </label>
             <label className="participant-search athlete-search"><Search size={14} /><input aria-label="Search athletes" placeholder="Search athletes..." value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+            <button className="secondary-button" type="button" onClick={() => {
+              setShowArchived((current) => !current);
+              setSelectedParticipantIds([]);
+            }}>
+              {showArchived ? "Show active clients" : "Show archived clients"}
+            </button>
+            {listed.length > 0 && (
+              <div className="client-bulk-actions">
+                <span>{campFilter ? `${campMembers?.size ?? 0} assigned` : `${listed.length} shown`} · {selectedParticipantIds.length} selected</span>
+                <button className="text-link" disabled={!selectableListed.length || (!allSelectableListedSelected && !canSelectAllListed)} type="button" onClick={toggleListedSelection}>
+                  {allSelectableListedSelected ? "Deselect shown" : "Select all shown"}
+                </button>
+                {selectedParticipantIds.length > 0 && <>
+                  <button className="text-link" disabled={!selectedCampPrimary} type="button" onClick={() => openModal({ type: "bulk-transfer" })}>Move to another camp</button>
+                  <button className="text-link" disabled={!selectedHasPrimary} type="button" onClick={() => openModal({ type: "bulk-membership" })}>Membership status</button>
+                  <button className="text-link" type="button" onClick={() => setSelectedParticipantIds([])}>Clear selection</button>
+                </>}
+                {campFilter && <span className="cell-sub">Only clients primarily assigned to this camp can be moved from here.</span>}
+              </div>
+            )}
             <div className="athlete-list">
-              {listed.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : participants.length === 0 ? "No athletes yet. Add one from the overview page." : campFilter ? "No athletes in this camp match." : "No athletes match that search."}</div>}
+              {listed.length === 0 && <div className="empty-state">{dataLoading ? "Loading…" : participants.length === 0 ? "No clients yet. Add one from the overview page." : showArchived ? "No archived clients match." : campFilter ? "No clients in this camp match." : "No clients match that search."}</div>}
               {listed.map((athlete) => {
                 const membership = campFilter ? regs.find((item) => item.participantId === athlete.id && item.campId === campFilter && item.status !== "withdrawn") : undefined;
                 const membershipView = membership ? registrationView(membership, filterCamp, today) : undefined;
                 return (
-                  <button className={`athlete-item ${selected?.id === athlete.id ? "athlete-item-active" : ""}`} key={athlete.id} onClick={() => selectAthlete(athlete.id)} type="button">
-                    <span className={`athlete-avatar ${avatarFor(fullName(athlete))}`}>{initialsOf(athlete)}</span>
-                    <span className="athlete-item-copy"><strong>{fullName(athlete)}</strong>{membershipView ? <span className={`pay-badge ${membershipView.cls}`}>{membershipView.label}</span> : <span>{statusOf(athlete.id)}</span>}</span>
-                  </button>
+                  <div className={`athlete-item ${selected?.id === athlete.id ? "athlete-item-active" : ""}`} key={athlete.id}>
+                    <input
+                      aria-label={`Select ${fullName(athlete)}`}
+                      checked={selectedParticipantIds.includes(athlete.id)}
+                      disabled={Boolean(athlete.archivedAt) || (!selectedParticipantIds.includes(athlete.id) && selectedParticipantIds.length >= 100)}
+                      onChange={() => toggleParticipantSelection(athlete.id)}
+                      type="checkbox"
+                    />
+                    <button className="athlete-item-select" aria-pressed={selected?.id === athlete.id} onClick={() => selectAthlete(athlete.id)} type="button">
+                      <span className={`athlete-avatar ${avatarFor(fullName(athlete))}`}>{initialsOf(athlete)}</span>
+                      <span className="athlete-item-copy"><strong>{fullName(athlete)}</strong>{membershipView ? <span className={`pay-badge ${membershipView.cls}`}>{membershipView.label}</span> : <span>{statusOf(athlete.id)}</span>}</span>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -530,11 +792,11 @@ function AthleteRecords() {
                   <span className={`athlete-avatar athlete-avatar-large ${avatarFor(fullName(selected))}`}>{initialsOf(selected)}</span>
                   <div className="athlete-header-copy">
                     <h2>{fullName(selected)}</h2>
-                    <p>{[age !== null ? `${age} years old` : "", selected.email, selected.phone, selected.guardianName ? `Guardian: ${selected.guardianName}${selected.guardianEmail ? ` (${selected.guardianEmail})` : ""}` : ""].filter(Boolean).join(" · ") || "No contact details yet"}</p>
+                    <p>{selected.archivedAt ? "Archived client · " : ""}{[age !== null ? `${age} years old` : "", selected.email, selected.phone, selected.guardianName ? `Guardian: ${selected.guardianName}${selected.guardianEmail ? ` (${selected.guardianEmail})` : ""}` : ""].filter(Boolean).join(" · ") || "No contact details yet"}</p>
                   </div>
                   <div className="athlete-header-actions">
                     <button className="secondary-button" type="button" onClick={() => openModal({ type: "profile" })}>Edit details</button>
-                    <button className="row-delete" type="button" onClick={() => deleteAthlete(selected)}>Remove athlete</button>
+                    <button className="secondary-button" type="button" onClick={() => toggleParticipantArchive(selected)}>{selected.archivedAt ? "Restore client" : "Archive client"}</button>
                   </div>
                 </section>
 
@@ -563,8 +825,18 @@ function AthleteRecords() {
 
                 <section className="panel detail-panel" id="camps-payments">
                   <div className="panel-heading">
-                    <div><h2>Camps &amp; payments</h2><p>Payment expiry does not remove an athlete from the camp.</p></div>
+                    <div><h2>Camps &amp; payments</h2><p>Payment expiry does not remove a client from the camp.</p></div>
+                    <button className="secondary-button small-button" onClick={() => openModal({ type: "billing" })} type="button">Monthly rate</button>
                   </div>
+                  {(() => {
+                    const primary = athleteRegs.find((registration) => registration.isPrimary);
+                    const camp = primary ? campById.get(primary.campId) : undefined;
+                    const amount = selected.monthlyFeeOverride ?? camp?.price ?? 0;
+                    return <p className="field-hint monthly-rate-summary">
+                      Monthly rate: <strong>{amount === 0 ? "Free" : formatMoney(amount)}</strong>
+                      {selected.monthlyFeeOverride !== null ? ` · ${selected.monthlyFeeReason}` : " · Uses primary camp price"}
+                    </p>;
+                  })()}
                   {athleteRegs.length === 0 ? (
                     <div className="empty-state">Not registered for any camp yet.</div>
                   ) : (
@@ -577,7 +849,7 @@ function AthleteRecords() {
                           const completed = isCompleted(registration);
                           return (
                             <tr key={registration.id}>
-                              <td><strong className="cell-title">{camp ? <Link className="inline-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link> : "Camp"}</strong><span className="cell-sub">{camp ? `${formatDate(camp.startDate)} – ${formatDate(camp.endDate)} · ${camp.location}` : ""}</span></td>
+                              <td><strong className="cell-title">{camp ? <Link className="inline-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link> : "Camp"}</strong><span className="cell-sub">{camp ? `${formatDate(camp.startDate)} – ${formatDate(camp.endDate)} · ${camp.location}` : ""} · {registration.membershipStatus}</span></td>
                               <td>{registration.amount > 0 ? formatMoney(registration.amount) : "Free"}</td>
                               <td><span className={`pay-badge ${view.cls}`}>{view.label}</span><span className="cell-sub">{view.detail}{registration.paidOn && registration.status !== "pending" ? ` · paid ${formatDateYear(registration.paidOn)}${registration.paymentMethod ? ` (${registration.paymentMethod})` : ""}` : ""}</span></td>
                               <td>
@@ -604,6 +876,44 @@ function AthleteRecords() {
                       </label>
                       <button className="secondary-button" disabled={saving} type="submit"><UserPlus size={16} />Register</button>
                     </form>
+                  )}
+                </section>
+
+                <section className="panel detail-panel">
+                  <div className="panel-heading"><div><h2>Camp transfer history</h2><p>Transfers preserve previous registrations, attendance, and payment history.</p></div></div>
+                  {athleteTransfers.length === 0 ? <div className="empty-state">No camp transfers yet.</div> : (
+                    <div className="participant-table-wrap">
+                      <table className="participant-table payments-table">
+                        <thead><tr><th>FROM</th><th>TO</th><th>EFFECTIVE</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                        <tbody>{athleteTransfers.map((transfer) => (
+                          <tr key={transfer.id}>
+                            <td>{campById.get(transfer.fromCampId)?.name ?? "No primary camp"}</td>
+                            <td>{campById.get(transfer.toCampId)?.name ?? "Camp unavailable"}</td>
+                            <td>{formatDateYear(transfer.effectiveOn)}</td>
+                            <td><span className={`pay-badge ${transfer.status === "applied" ? "pay-paid" : transfer.status === "blocked" ? "pay-expired" : "pay-pending"}`}>{transfer.status}</span>{transfer.resultMessage && <span className="cell-sub">{transfer.resultMessage}</span>}{transfer.reason && <span className="cell-sub">{transfer.reason}</span>}</td>
+                            <td>{transfer.status === "scheduled" && <button className="row-delete" onClick={() => void cancelScheduledTransfer(transfer)} type="button">Cancel</button>}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <section className="panel detail-panel">
+                  <div className="panel-heading"><div><h2>Membership history</h2><p>Changes to the client’s primary camp membership.</p></div></div>
+                  {athleteMembershipHistory.length === 0 ? <div className="empty-state">No membership changes recorded.</div> : (
+                    <div className="participant-table-wrap">
+                      <table className="participant-table payments-table">
+                        <thead><tr><th>DATE</th><th>CHANGE</th><th>REASON</th></tr></thead>
+                        <tbody>{athleteMembershipHistory.map((entry) => (
+                          <tr key={entry.id}>
+                            <td>{formatDateYear(localDate(new Date(entry.createdAt)))}</td>
+                            <td>{entry.previousStatus} → {entry.newStatus}</td>
+                            <td>{entry.reason}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
                   )}
                 </section>
 
@@ -692,6 +1002,47 @@ function AthleteRecords() {
         </div>
       </div>
 
+      {modal?.type === "bulk-transfer" && (
+        <div className="modal-backdrop" onMouseDown={backdropClose}>
+          <section aria-labelledby="bulk-transfer-title" aria-modal="true" className="camp-modal" role="dialog">
+            <div className="modal-heading"><div><h2 id="bulk-transfer-title">Move clients to another camp</h2><p>{selectedParticipantIds.length} selected{filterCamp ? ` from ${filterCamp.name}` : ""} · previous camp history is retained.</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
+            <form className="camp-form" onSubmit={saveBulkTransfer}>
+              <label>Destination camp
+                <select defaultValue="" name="campId" required>
+                  <option value="" disabled>Choose a camp</option>
+                  {camps.filter((camp) => !camp.archivedAt && camp.endDate >= today && selectedParticipantIds.every((id) =>
+                    !regs.some((registration) => registration.participantId === id && registration.isPrimary && registration.campId === camp.id),
+                  )).map((camp) => <option key={camp.id} value={camp.id}>{camp.name} · {camp.location}</option>)}
+                </select>
+              </label>
+              <label>Move effective date<input defaultValue={today} min={today} name="effectiveOn" required type="date" /></label>
+              <p className="field-hint">Today moves clients now. Choose a future date to schedule the promotion after their first month. Attendance and payment history stay with the original camp.</p>
+              <label>Reason <span className="optional-label">Optional</span><input maxLength={240} name="reason" placeholder="e.g. Family request" /></label>
+              {!liveClient && <p className="camp-alert camp-alert-info">Sign in and apply the portal operations migration to use camp transfers.</p>}
+              {!selectedCampPrimary && <p className="camp-alert" role="alert">For a filtered camp roster, every selected client must have that camp as their primary assignment.</p>}
+              {formError && <p className="camp-alert" role="alert">{formError}</p>}
+              <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving || !liveClient || !selectedCampPrimary} type="submit">{saving ? "Saving…" : "Confirm move"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {modal?.type === "bulk-membership" && (
+        <div className="modal-backdrop" onMouseDown={backdropClose}>
+          <section aria-labelledby="bulk-membership-title" aria-modal="true" className="camp-modal" role="dialog">
+            <div className="modal-heading"><div><h2 id="bulk-membership-title">Update membership</h2><p>{selectedParticipantIds.length} selected · change applies to each client’s primary camp.</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
+            <form className="camp-form" onSubmit={saveBulkMembership}>
+              <label>Membership status<select defaultValue="active" name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="inactive">Inactive</option></select></label>
+              <label>Reason <span className="optional-label">Optional</span><input maxLength={240} name="reason" placeholder="Why is the status changing?" /></label>
+              {!liveClient && <p className="camp-alert camp-alert-info">Sign in and apply the portal operations migration to use bulk membership updates.</p>}
+              {!selectedHasPrimary && <p className="camp-alert" role="alert">Every selected client must have a primary camp assignment.</p>}
+              {formError && <p className="camp-alert" role="alert">{formError}</p>}
+              <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving || !liveClient || !selectedHasPrimary} type="submit">{saving ? "Saving…" : "Update membership"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
       {modal?.type === "profile" && selected && (
         <div className="modal-backdrop" onMouseDown={backdropClose}>
           <section aria-labelledby="profile-title" aria-modal="true" className="camp-modal" role="dialog">
@@ -704,6 +1055,21 @@ function AthleteRecords() {
               <div className="form-row"><label>Guardian name<input defaultValue={selected.guardianName} name="guardianName" /></label><label>Guardian email<input defaultValue={selected.guardianEmail} name="guardianEmail" type="email" /></label></div>
               {formError && <p className="camp-alert" role="alert">{formError}</p>}
               <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? "Saving…" : "Save changes"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {modal?.type === "billing" && selected && (
+        <div className="modal-backdrop" onMouseDown={backdropClose}>
+          <section aria-labelledby="billing-title" aria-modal="true" className="camp-modal" role="dialog">
+            <div className="modal-heading"><div><span className="modal-icon"><Tag size={18} /></span><h2 id="billing-title">Monthly client rate</h2><p>{fullName(selected)} · affects future monthly charges only</p></div><button className="icon-button" aria-label="Close dialog" onClick={closeModal} type="button"><X size={19} /></button></div>
+            <form className="camp-form" onSubmit={(event) => void saveBillingRate(event)}>
+              <label>Monthly amount <span className="optional-label">Optional override</span><input autoFocus defaultValue={selected.monthlyFeeOverride ?? ""} min="0" name="monthlyFeeOverride" placeholder="Use primary camp price" step="0.01" type="number" /></label>
+              <p className="field-hint">Leave blank to use the primary camp’s monthly price. Enter 0 for free enrollment or a lower amount for a discount.</p>
+              <label>Reason <span className="optional-label">Required for an override</span><textarea defaultValue={selected.monthlyFeeReason} name="monthlyFeeReason" rows={2} /></label>
+              {formError && <p className="camp-alert" role="alert">{formError}</p>}
+              <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? "Saving…" : "Save monthly rate"}</button></div>
             </form>
           </section>
         </div>

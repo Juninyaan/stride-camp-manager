@@ -65,17 +65,17 @@ export default function SchedulePage() {
   const weekEnd = addDays(weekStart, 6);
   const campById = new Map(data.camps.map((camp) => [camp.id, camp]));
   const trainerById = new Map(data.trainers.map((trainer) => [trainer.id, trainer]));
-  const upcoming = sessions.filter((item) => item.status !== "cancelled" && item.date >= today);
+  const upcoming = sessions.filter((item) => item.status !== "cancelled" && item.status !== "completed" && item.date >= today);
   const todaySessions = upcoming.filter((item) => item.date === today);
   const weekSessions = upcoming.filter((item) => item.date >= weekStart && item.date <= weekEnd);
-  const completed = sessions.filter((item) => item.status !== "cancelled" && item.date < today);
+  const completed = sessions.filter((item) => item.status === "completed" || (item.status !== "cancelled" && item.date < today));
   const cancelled = sessions.filter((item) => item.status === "cancelled");
   const filteredSessions = sortSessions(sessions.filter((item) => {
     const matchesCamp = !campFilter || item.campId === campFilter;
     const matchesStatus = filter === "upcoming"
-      ? item.status !== "cancelled" && item.date >= today
+      ? item.status !== "cancelled" && item.status !== "completed" && item.date >= today
       : filter === "completed"
-        ? item.status !== "cancelled" && item.date < today
+        ? item.status === "completed" || (item.status !== "cancelled" && item.date < today)
         : item.status === "cancelled";
     return matchesCamp && matchesStatus;
   }));
@@ -84,7 +84,7 @@ export default function SchedulePage() {
   const sessionsByDate = new Map<string, typeof filteredSessions>();
   filteredSessions.forEach((item) => sessionsByDate.set(item.date, [...(sessionsByDate.get(item.date) ?? []), item]));
   const firstCamp = data.camps.find((camp) => camp.endDate >= today);
-  const planningCamps = data.camps.filter((camp) => camp.endDate >= today);
+  const planningCamps = data.camps.filter((camp) => !camp.archivedAt && camp.endDate >= today);
 
   function crewForSession(sessionId: string) {
     return assignments.filter((assignment) => assignment.sessionId === sessionId);
@@ -280,11 +280,11 @@ export default function SchedulePage() {
   }
 
   return (
-    <AppShell active="schedule" breadcrumb="Schedule" campCount={data.camps.length} athleteCount={data.participants.length}>
+    <AppShell active="calendar" breadcrumb="Calendar" campCount={data.camps.length} athleteCount={data.participants.length}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="PROGRAMS"
-          title="Schedule"
+          title="Calendar"
           description="Plan sessions across camps, balance trainer assignments, and adjust each crew when plans change."
           actions={(
             <div className="schedule-header-actions">
@@ -374,8 +374,8 @@ export default function SchedulePage() {
                       const marked = data.attendance.filter((record) => record.sessionId === item.id).length;
                       const roster = data.registrations.filter((registration) =>
                         registration.campId === item.campId && registration.status === "registered").length;
-                      const state = item.status === "cancelled" ? "Cancelled" : item.date < today ? "Completed" : item.date === today ? "Today" : "Upcoming";
-                      const canEditCrew = item.status !== "cancelled" && item.date >= today;
+                      const state = item.status === "cancelled" ? "Cancelled" : item.status === "completed" || item.date < today ? "Completed" : item.date === today ? "Today" : "Upcoming";
+                      const canEditCrew = item.status !== "cancelled" && item.status !== "completed" && item.date >= today;
                       return (
                         <article className="schedule-agenda-item" key={item.id}>
                           <time className="agenda-time" dateTime={`${item.date}T${item.startTime}`}>
@@ -388,7 +388,7 @@ export default function SchedulePage() {
                             {showCrew(item)}
                           </div>
                           <div className="agenda-session-meta">
-                            <span className={`sess-badge ${item.status === "cancelled" ? "sess-cancelled" : item.date < today ? "sess-done" : item.date === today ? "sess-today" : "sess-upcoming"}`}>{state}</span>
+                            <span className={`sess-badge ${item.status === "cancelled" ? "sess-cancelled" : item.status === "completed" || item.date < today ? "sess-done" : item.date === today ? "sess-today" : "sess-upcoming"}`}>{state}</span>
                             {item.status !== "cancelled" && <span>{marked}/{roster} marked</span>}
                           </div>
                           <div className="schedule-item-actions">

@@ -8,6 +8,8 @@ const emptyData: CampData = {
   camps: [],
   participants: [],
   registrations: [],
+  monthlyPayments: [],
+  transfers: [],
   sessions: [],
   trainers: [],
   sessionTrainers: [],

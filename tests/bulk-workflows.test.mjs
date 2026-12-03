@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseParticipantCsv } from "../src/lib/participant-csv.ts";
 import { parseSessionCsv, uniqueSessionRows } from "../src/lib/session-csv.ts";
-import { campDays, defaultSessionDays, registrationView, startingRegistration, withExpiry } from "../src/lib/camp-model.ts";
+import { campDays, clearSessionStaffing, defaultSessionDays, registrationView, sessionDatesInRange, startingRegistration, withExpiry } from "../src/lib/camp-model.ts";
 
 const headers = "id,first_name,last_name,email,guardian_name,guardian_email,active,paid";
 const camp = { id: "c", name: "Camp", location: "Malé", startDate: "2026-11-01", endDate: "2026-11-07", ageGroup: "All", capacity: 1, price: 100 };
@@ -53,6 +53,17 @@ test("phone column is optional for old templates and preserves formatted numbers
   assert.equal(parseParticipantCsv(`${headers},phone\n,A,B,,,,active,unpaid,.`)[0].phone, "");
 });
 
+test("athlete CSV normalizes boolean membership and payment values safely", () => {
+  const [blank, unpaid, paid, inactive] = parseParticipantCsv(`${headers}\n,A,,,,,TRUE,\n,B,,,,,TRUE,FALSE\n,C,,,,,TRUE,TRUE\n,D,,,,,FALSE,FALSE`);
+  assert.equal(blank.active, "active");
+  assert.equal(blank.paid, "unpaid");
+  assert.equal(unpaid.paid, "unpaid");
+  assert.equal(paid.paid, "paid");
+  assert.equal(inactive.active, "inactive");
+  assert.equal(inactive.paid, "unpaid");
+  assert.throws(() => parseParticipantCsv(`${headers}\n,D,,,,,active,unknown`), /paid must be/);
+});
+
 test("session CSV validates rows and supports reordered headers and quoted titles", () => {
   const rows = parseSessionCsv('date,title,end_time,start_time\n2026-11-02,"Drills, passing",21:00,20:00', camp);
   assert.deepEqual(rows, [{ title: "Drills, passing", date: "2026-11-02", startTime: "20:00", endTime: "21:00" }]);
@@ -86,4 +97,34 @@ test("location weekday defaults cover the complete camp", () => {
   assert.deepEqual(defaultSessionDays(camp), ["2026-11-02", "2026-11-04", "2026-11-07"]);
   assert.deepEqual(defaultSessionDays({ ...camp, location: "Hulhumalé" }), ["2026-11-01", "2026-11-03", "2026-11-05"]);
   assert.equal(campDays({ ...camp, endDate: "2027-03-15" }).length, 135);
+});
+
+test("bulk session dates include every selected weekday inside the inclusive range", () => {
+  assert.deepEqual(
+    sessionDatesInRange("2026-11-02", "2026-11-15", [1, 3, 6]),
+    ["2026-11-02", "2026-11-04", "2026-11-07", "2026-11-09", "2026-11-11", "2026-11-14"],
+  );
+  assert.deepEqual(sessionDatesInRange("2026-11-15", "2026-11-02", [1, 3, 6]), []);
+  assert.deepEqual(sessionDatesInRange("2026-11-02", "2026-11-15", []), []);
+});
+
+test("clearing trainer staffing is scoped to the requested sessions and reports database errors", async () => {
+  let deletion;
+  const client = {
+    from(table) {
+      assert.equal(table, "session_trainers");
+      return {
+        delete: () => ({
+          in: async (column, sessionIds) => {
+            deletion = { column, sessionIds };
+            return { error: { message: "Delete denied" } };
+          },
+        }),
+      };
+    },
+  };
+
+  assert.equal(await clearSessionStaffing(client, ["session-one"]), "Delete denied");
+  assert.deepEqual(deletion, { column: "session_id", sessionIds: ["session-one"] });
+  assert.equal(await clearSessionStaffing(null, ["session-one"]), "");
 });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CreditCard, ExternalLink, Users } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
+import { MonthlyPaymentManager } from "@/components/monthly-payment-manager";
 import {
   formatDateYear,
   formatMoney,
@@ -35,7 +36,8 @@ function matchesFilter(registration: Registration, filter: PaymentFilter) {
 }
 
 export default function PaymentsPage() {
-  const { data, loading, error } = useCampWorkspace();
+  const { data, loading, error, client } = useCampWorkspace();
+  const [view, setView] = useState<"monthly" | "registrations">("monthly");
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [campFilter, setCampFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -63,14 +65,23 @@ export default function PaymentsPage() {
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"
-          title="Payments & registrations"
-          description="Review enrollment and payment status. Record or update a payment from the athlete’s record."
+          title="Payments"
+          description="Track monthly charges, record receipts, and review camp registration payment history."
           actions={<Link className="secondary-button" href="/camps"><Users size={16} />Open camps</Link>}
         />
 
         {error && <p className="camp-alert" role="alert">{error}</p>}
         {loading && <p className="camp-alert camp-alert-info" role="status">Loading registrations…</p>}
 
+        <div className="chip-row payment-view-tabs" role="group" aria-label="Payment views">
+          <button aria-pressed={view === "monthly"} className={`chip ${view === "monthly" ? "chip-active" : ""}`} onClick={() => setView("monthly")} type="button">Monthly billing</button>
+          <button aria-pressed={view === "registrations"} className={`chip ${view === "registrations" ? "chip-active" : ""}`} onClick={() => setView("registrations")} type="button">Camp registrations</button>
+        </div>
+
+        {view === "monthly" ? (
+          <MonthlyPaymentManager camps={data.camps} participants={data.participants} payments={data.monthlyPayments} client={client} />
+        ) : (
+          <>
         <section className="stats-grid module-stats" aria-label="Payment summary">
           <article className="stat-card">
             <div className="stat-top"><span>Payment follow-up</span><span className="stat-icon stat-icon-yellow"><CreditCard size={17} /></span></div>
@@ -154,6 +165,8 @@ export default function PaymentsPage() {
           )}
           <div className="panel-footer"><span>Showing {visible.length} of {registrations.length} registrations</span></div>
         </section>
+          </>
+        )}
       </div>
     </AppShell>
   );

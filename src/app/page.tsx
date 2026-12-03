@@ -163,7 +163,9 @@ function HomeWorkspace() {
     target?.set(registration.campId, (target.get(registration.campId) ?? 0) + 1);
   });
 
-  const campViews = camps.map((camp, index) => {
+  const visibleCamps = camps.filter((camp) => !camp.archivedAt);
+  const activeParticipants = participants.filter((participant) => !participant.archivedAt);
+  const campViews = visibleCamps.map((camp, index) => {
     const enrolled = registeredByCamp.get(camp.id) ?? 0;
     const waitlisted = waitlistedByCamp.get(camp.id) ?? 0;
     const status = camp.endDate < today ? "Completed" : enrolled >= camp.capacity ? "Full" : enrolled / camp.capacity >= 0.85 ? "Almost full" : "Open";
@@ -172,15 +174,17 @@ function HomeWorkspace() {
   const campById = new Map(campViews.map((camp) => [camp.id, camp]));
   const openCamps = campViews.filter((camp) => camp.status !== "Completed");
 
-  const activeCampCount = camps.filter((camp) => camp.endDate >= today).length;
-  const activeAthletes = new Set(regs.filter((item) => item.status === "registered").map((item) => item.participantId)).size;
+  const activeCampCount = visibleCamps.filter((camp) => camp.endDate >= today).length;
+  const activeAthletes = new Set(regs.filter((item) =>
+    item.status === "registered" && item.membershipStatus === "active" && activeParticipants.some((participant) => participant.id === item.participantId),
+  ).map((item) => item.participantId)).size;
   const activeTrainerCount = trainers.filter((trainer) => trainer.active).length;
   const awaitingPayment = regs.filter((item) => item.status === "registered" && item.paymentStatus !== "paid").length;
   const waitlistedCount = regs.filter((item) => item.status === "waitlisted").length;
 
   const heldSessions = sessions.filter((item) => item.status !== "cancelled");
   const sortedSessions = sortSessions(heldSessions);
-  const upcomingSessions = sortedSessions.filter((item) => item.date >= today);
+  const upcomingSessions = sortedSessions.filter((item) => item.date >= today && item.status !== "completed");
   const dashboardSessions = upcomingSessions.slice(0, 5);
   const sessionsThisWeek = heldSessions.filter((item) => item.date >= weekStart && item.date <= weekEnd).length;
   const sessionsToday = heldSessions.filter((item) => item.date === today).length;
@@ -192,7 +196,8 @@ function HomeWorkspace() {
   const attendanceRoster = attendanceSession
     ? participants
         .filter((participant) => regs.some((item) =>
-          item.participantId === participant.id && item.campId === attendanceSession.campId && item.status === "registered"))
+          item.participantId === participant.id && item.campId === attendanceSession.campId &&
+          item.status === "registered" && item.membershipStatus === "active") && !participant.archivedAt)
         .sort((a, b) => a.lastName.localeCompare(b.lastName))
     : [];
 
@@ -207,10 +212,18 @@ function HomeWorkspace() {
       ageGroup: String(form.get("ageGroup")).trim(),
       capacity: Number(form.get("capacity")),
       price: Number(form.get("price") || 0),
+      regularDays: form.getAll("regularDays").map(Number),
+      regularStartTime: String(form.get("regularStartTime") ?? ""),
+      regularEndTime: String(form.get("regularEndTime") ?? ""),
     };
 
     if (values.endDate < values.startDate) {
       setFormError("The camp end date must be on or after its start date.");
+      return;
+    }
+    if (Boolean(values.regularStartTime) !== Boolean(values.regularEndTime) ||
+      (values.regularStartTime && values.regularEndTime <= values.regularStartTime)) {
+      setFormError("Enter both regular session times, with the end time after the start time.");
       return;
     }
     const stranded = editingCamp
@@ -228,6 +241,8 @@ function HomeWorkspace() {
       const row = {
         name: values.name, location: values.location, start_date: values.startDate, end_date: values.endDate,
         age_group: values.ageGroup, capacity: values.capacity, price: values.price,
+        regular_days: values.regularDays, regular_start_time: values.regularStartTime || null,
+        regular_end_time: values.regularEndTime || null,
       };
       const result = editingCamp
         ? await liveClient.from("camps").update(row).eq("id", editingCamp.id).select("id").single()
@@ -240,7 +255,10 @@ function HomeWorkspace() {
       id = result.data.id;
     }
 
-    setCamps((current) => sortCamps([...current.filter((camp) => camp.id !== id), { ...editingCamp, id, ...values }]));
+    setCamps((current) => sortCamps([...current.filter((camp) => camp.id !== id), {
+      ...(editingCamp ?? { archivedAt: "", regularDays: [], regularStartTime: "", regularEndTime: "" }),
+      id, ...values,
+    }]));
     setSaving(false);
     closeModal();
   }
@@ -278,9 +296,9 @@ function HomeWorkspace() {
       id = inserted.data.id;
     }
 
-    setParticipants((current) => [{ id, ...values, ...emptyHealth }, ...current]);
+    setParticipants((current) => [{ id, ...values, ...emptyHealth, monthlyFeeOverride: null, monthlyFeeReason: "", archivedAt: "" }, ...current]);
     if (targetCamp) {
-      const result = await createRegistration(liveClient, targetCamp, targetCamp.enrolled, id);
+      const result = await createRegistration(liveClient, targetCamp, targetCamp.enrolled, id, true);
       if (result.registration) setRegistrations((current) => [...current, result.registration!]);
       else setPageError(`The athlete was added, but camp registration failed: ${result.error}`);
     }
@@ -334,18 +352,22 @@ function HomeWorkspace() {
     closeModal();
   }
 
-  async function deleteSession(target: CampSession) {
-    if (!window.confirm(`Delete the session “${target.title}”? Its attendance records will also be removed.`)) return;
+  async function cancelSession(target: CampSession) {
+    if (!window.confirm(`Cancel the session “${target.title}”? Attendance history will be retained.`)) return;
     setFormError("");
     if (liveClient) {
-      const { error } = await liveClient.from("sessions").delete().eq("id", target.id);
+      const { error } = await liveClient.from("sessions").update({
+        status: "cancelled",
+        cancel_reason: "Cancelled from dashboard",
+      }).eq("id", target.id);
       if (error) {
-        setFormError(`Could not delete session: ${error.message}`);
+        setFormError(`Could not cancel session: ${error.message}`);
         return;
       }
     }
-    setSessions((current) => current.filter((item) => item.id !== target.id));
-    setAttendance((current) => current.filter((item) => item.sessionId !== target.id));
+    setSessions((current) => current.map((item) => item.id === target.id
+      ? { ...item, status: "cancelled", cancelReason: "Cancelled from dashboard" }
+      : item));
     closeModal();
   }
 
@@ -368,6 +390,10 @@ function HomeWorkspace() {
   async function saveAttendance() {
     if (!attendanceSession) return;
     const sessionId = attendanceSession.id;
+    if (attendanceSession.status === "cancelled") {
+      setFormError("Attendance cannot be finalized for a cancelled session.");
+      return;
+    }
     const entries = Object.entries(attendanceDraft) as [string, AttendanceStatus][];
     const markedIds = entries.map(([participantId]) => participantId);
     const clearedIds = attendance
@@ -396,22 +422,33 @@ function HomeWorkspace() {
           return;
         }
       }
+      const { error } = await liveClient.from("sessions").update({ status: "completed" }).eq("id", sessionId);
+      if (error) {
+        setAttendance((current) => [
+          ...current.filter((item) => item.sessionId !== sessionId),
+          ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
+        ]);
+        setFormError(`Attendance was saved, but the session could not be marked completed: ${error.message}`);
+        setSaving(false);
+        return;
+      }
     }
 
     setAttendance((current) => [
       ...current.filter((item) => item.sessionId !== sessionId),
       ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
     ]);
+    setSessions((current) => current.map((item) => item.id === sessionId ? { ...item, status: "completed" } : item));
     setSaving(false);
     closeModal();
   }
 
   return (
-    <AppShell active="overview" breadcrumb="Overview" campCount={camps.length} athleteCount={participants.length}>
+    <AppShell active="dashboard" breadcrumb="Dashboard" campCount={visibleCamps.length} athleteCount={activeParticipants.length}>
       <div className="dashboard-content overview-page">
         <ModuleHeading
           eyebrow="WORKSPACE"
-          title="Overview"
+          title="Dashboard"
           description="A clear view of your camps, sessions, athletes, and the work that needs attention."
           actions={<Link className="secondary-button" href="/schedule">Open schedule <ArrowRight size={15} /></Link>}
         />
@@ -428,7 +465,7 @@ function HomeWorkspace() {
           <article className="stat-card">
             <div className="stat-top"><span>Enrolled athletes</span><span className="stat-icon stat-icon-lavender"><Users size={17} /></span></div>
             <div className="stat-value">{activeAthletes}</div>
-            <p className="stat-foot">{participants.length} athlete records</p>
+            <p className="stat-foot">{activeParticipants.length} client records</p>
           </article>
           <article className="stat-card">
             <div className="stat-top"><span>Sessions this week</span><span className="stat-icon stat-icon-peach"><Clock3 size={17} /></span></div>
@@ -511,7 +548,7 @@ function HomeWorkspace() {
             <Link className="module-launch-card" href="/participants">
               <span className="module-launch-icon stat-icon-lavender"><Users size={19} /></span>
               <span className="module-launch-copy"><strong>Athletes</strong><span>Profiles, health, measurements, and imports</span></span>
-              <span className="module-launch-meta">{participants.length} records <ArrowRight size={15} /></span>
+              <span className="module-launch-meta">{activeParticipants.length} records <ArrowRight size={15} /></span>
             </Link>
             <Link className="module-launch-card" href="/trainers">
               <span className="module-launch-icon stat-icon-mint"><UserRound size={19} /></span>
@@ -546,6 +583,15 @@ function HomeWorkspace() {
               <div className="form-row"><label>Start date<input defaultValue={editingCamp?.startDate} name="startDate" type="date" required /></label><label>End date<input defaultValue={editingCamp?.endDate} name="endDate" type="date" required /></label></div>
               <div className="form-row"><label>Age group<input defaultValue={editingCamp?.ageGroup} name="ageGroup" placeholder="e.g. Ages 8–12" required maxLength={60} /></label><label>Capacity<input defaultValue={editingCamp?.capacity} min="1" name="capacity" type="number" placeholder="30" required /></label></div>
               <label>Price per athlete<input defaultValue={editingCamp?.price ?? 0} min="0" name="price" step="0.01" type="number" placeholder="0 for a free camp" required /></label>
+              <fieldset className="planner-fieldset">
+                <legend>Regular class days <span className="optional-label">Optional</span></legend>
+                <div className="monthly-weekday-options">{[
+                  { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" },
+                  { value: 4, label: "Thu" }, { value: 5, label: "Fri" }, { value: 6, label: "Sat" },
+                  { value: 0, label: "Sun" },
+                ].map((day) => <label className="planner-weekday" key={day.value}><input defaultChecked={editingCamp?.regularDays.includes(day.value)} name="regularDays" type="checkbox" value={day.value} />{day.label}</label>)}</div>
+              </fieldset>
+              <div className="form-row"><label>Regular start time<input defaultValue={editingCamp?.regularStartTime} name="regularStartTime" type="time" /></label><label>Regular end time<input defaultValue={editingCamp?.regularEndTime} name="regularEndTime" type="time" /></label></div>
               {formError && <p className="camp-alert" role="alert">{formError}</p>}
               <div className="modal-actions"><button className="secondary-button" onClick={closeModal} type="button">Cancel</button><button className="primary-button" disabled={saving} type="submit">{saving ? "Saving…" : editingCamp ? "Save changes" : <><Plus size={17} />Create camp</>}</button></div>
               <p className="demo-note">{client ? "Saved to your private Supabase account." : "Demo only: changes are not saved after a refresh."}</p>
@@ -632,10 +678,10 @@ function HomeWorkspace() {
             )}
             {formError && <p className="camp-alert" role="alert">{formError}</p>}
             <div className="modal-actions attendance-actions">
-              <button className="camp-delete" onClick={() => deleteSession(attendanceSession)} type="button">Delete session</button>
+              <button className="camp-delete" onClick={() => cancelSession(attendanceSession)} type="button">Cancel session</button>
               <span className="modal-actions-spacer" />
               <button className="secondary-button" onClick={closeModal} type="button">Cancel</button>
-              <button className="primary-button" disabled={saving || attendanceRoster.length === 0} onClick={saveAttendance} type="button">{saving ? "Saving…" : "Save attendance"}</button>
+              <button className="primary-button" disabled={saving || attendanceRoster.length === 0 || attendanceSession.status === "cancelled"} onClick={saveAttendance} type="button">{saving ? "Saving…" : attendanceSession.status === "completed" ? "Update attendance" : "Save & complete"}</button>
             </div>
           </section>
         </div>

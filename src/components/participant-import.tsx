@@ -65,20 +65,24 @@ export function ParticipantImport({ client, camps, participants, registrations, 
       registration.campId === campId && registration.participantId === row.id && Boolean(registration.paidOn))).length;
     if (clearedPayments && !window.confirm(`This will clear payment details for ${clearedPayments} existing registration(s). Continue?`)) return;
     setBusy(true); setError(""); setNotice("");
-    const result = await client.rpc("import_camp_participants", { p_camp_id: campId, p_rows: rows });
-    if (result.error) {
-      setError(`Import failed; no rows were saved: ${result.error.message}`);
-      setBusy(false);
-      return;
-    }
-    setRows([]);
     try {
-      await onImported();
-      setNotice(`Imported ${result.data} rows. Full camps place additional active athletes on the waitlist.`);
+      const result = await client.rpc("import_camp_participants", { p_camp_id: campId, p_rows: rows });
+      if (result.error) {
+        setError(`Import failed; no rows were saved: ${result.error.message}`);
+        return;
+      }
+      setRows([]);
+      try {
+        await onImported();
+        setNotice(`Imported ${result.data} rows. Full camps place additional active athletes on the waitlist.`);
+      } catch (problem) {
+        setError(`The import succeeded, but refreshing failed: ${problem instanceof Error ? problem.message : "Unknown error"}. Reload the page.`);
+      }
     } catch (problem) {
-      setError(`The import succeeded, but refreshing failed: ${problem instanceof Error ? problem.message : "Unknown error"}. Reload the page.`);
+      setError(`Could not import the CSV: ${problem instanceof Error ? problem.message : "Unknown error"}. Check your connection and try again.`);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
@@ -91,9 +95,11 @@ export function ParticipantImport({ client, camps, participants, registrations, 
           <button type="button" className="secondary-button" disabled={!campId} onClick={() => { try { download("camp"); } catch (problem) { setError(problem instanceof Error ? problem.message : "Export failed."); } }}>Export camp athletes</button>
           <button type="button" className="secondary-button" disabled={!campId} onClick={() => download("all")}>Export all athletes</button>
         </div>
-        <p className="field-hint">Blank ID creates an athlete; an existing ID updates that athlete. First name is required and last name is optional. Use active/inactive and paid/unpaid. Optional values may be blank or a single period (.). Blank or period values clear existing optional profile fields; omit the phone column entirely to retain existing phone numbers. Inactive keeps history. Paid defaults to the camp price and dates. Existing paid details are retained unless changed to unpaid. In an all-athlete export, athletes not yet in the selected camp default to active and unpaid; remove rows you do not want to assign. Exported formula-like values are protected for spreadsheet safety.</p>
+        <p className="field-hint">Blank ID creates an athlete; an existing ID updates that athlete. First name is required and last name is optional. Use active/inactive or true/false for membership; use paid/unpaid for payment. Blank or false payment values mean unpaid, and true means paid. Optional values may be blank or a single period (.). Blank or period values clear existing optional profile fields; omit the phone column entirely to retain existing phone numbers. Inactive keeps history. Paid defaults to the camp price and dates. Existing paid details are retained unless changed to unpaid. In an all-athlete export, athletes not yet in the selected camp default to active and unpaid; remove rows you do not want to assign. Exported formula-like values are protected for spreadsheet safety.</p>
         <label>CSV file<input type="file" accept=".csv,text/csv" disabled={!campId || !client || busy} onChange={selectFile} /></label>
-        {!client && <p className="field-hint">Import requires a signed-in Supabase account; demo data is not saved.</p>}
+        {!client
+          ? <p className="field-hint">Sign in to your Supabase account to enable CSV uploads and save imported athletes.</p>
+          : !campId && <p className="field-hint">Choose a camp above to enable the CSV file picker.</p>}
         {rows.length > 0 && <p role="status">{rows.length} rows ready: {rows.filter((row) => !row.id).length} new, {rows.filter((row) => row.id).length} updates. Import replaces the listed profile fields and selected camp statuses.</p>}
         {error && <p className="camp-alert" role="alert">{error}</p>}
         {notice && <p className="camp-alert camp-alert-info" role="status">{notice}</p>}
