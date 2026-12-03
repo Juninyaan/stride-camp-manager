@@ -7,7 +7,8 @@ import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { ParticipantImport } from "@/components/participant-import";
-import { Activity, ArrowRight, CalendarDays, Check, HeartPulse, Plus, Search, Tag, UserPlus, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, Check, HeartPulse, Plus, Printer, Search, Tag, UserPlus, X } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   addDays,
   ageFrom,
@@ -33,6 +34,7 @@ import {
   type Camp,
   type CampTransfer,
   type CampSession,
+  type MonthlyPayment,
   type Participant,
   type Registration,
   type VitalRecord,
@@ -56,6 +58,7 @@ type MembershipAuditEntry = {
   reason: string;
   createdAt: string;
 };
+type MeasurementMetric = "weight" | "bmi" | "bodyFat" | "waist" | "hip" | "chest" | "arm" | "thigh" | "heartRate" | "systolic" | "diastolic";
 
 const optionalNumber = (value: FormDataEntryValue | null) => {
   const text = String(value ?? "").trim();
@@ -70,6 +73,7 @@ function AthleteRecords() {
   const [camps, setCamps] = useState<Camp[]>(() => (client ? [] : seedData().camps));
   const [participants, setParticipants] = useState<Participant[]>(() => (client ? [] : seedData().participants));
   const [registrations, setRegistrations] = useState<Registration[]>(() => (client ? [] : seedData().registrations));
+  const [monthlyPayments, setMonthlyPayments] = useState<MonthlyPayment[]>(() => (client ? [] : seedData().monthlyPayments));
   const [transfers, setTransfers] = useState<CampTransfer[]>(() => (client ? [] : seedData().transfers));
   const [membershipHistory, setMembershipHistory] = useState<MembershipAuditEntry[]>([]);
   const [sessions, setSessions] = useState<CampSession[]>(() => (client ? [] : seedData().sessions));
@@ -88,6 +92,7 @@ function AthleteRecords() {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([]);
+  const [measurementMetric, setMeasurementMetric] = useState<MeasurementMetric>("weight");
 
   useEffect(() => {
     if (!client || !session) return;
@@ -106,6 +111,7 @@ function AthleteRecords() {
         setCamps(data.camps);
         setParticipants(data.participants);
         setRegistrations(data.registrations);
+        setMonthlyPayments(data.monthlyPayments);
         setTransfers(data.transfers);
         setMembershipHistory((historyResult.data ?? []).map((row) => ({
           id: row.id, participantId: row.participant_id, previousStatus: row.previous_status,
@@ -255,6 +261,16 @@ function AthleteRecords() {
     ? regs.filter((item) => item.participantId === selected.id)
         .sort((a, b) => (campById.get(b.campId)?.startDate ?? "").localeCompare(campById.get(a.campId)?.startDate ?? ""))
     : [];
+  const athleteMonthlyPayments = selected
+    ? monthlyPayments.filter((payment) => payment.participantId === selected.id)
+        .sort((a, b) => b.billingMonth.localeCompare(a.billingMonth))
+    : [];
+  const paidMonthlyPayments = athleteMonthlyPayments.filter((payment) => payment.status === "paid");
+  const dueMonthlyPayments = athleteMonthlyPayments.filter((payment) => payment.status === "unpaid" || payment.status === "expired");
+  const monthlyPaidTotal = paidMonthlyPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const monthlyDueTotal = dueMonthlyPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const primaryRegistration = athleteRegs.find((registration) => registration.isPrimary && registration.status !== "withdrawn");
+  const primaryCamp = primaryRegistration ? campById.get(primaryRegistration.campId) : undefined;
   const athleteTransfers = selected
     ? transfers.filter((transfer) => transfer.participantId === selected.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -295,6 +311,58 @@ function AthleteRecords() {
   const bmiTrend = trend(bmiOf, "");
   const fatTrend = trend((record) => record.bodyFatPct, " pts");
   const weightTrend = trend((record) => record.weightKg, " kg");
+  const measurementOptions: { key: MeasurementMetric; label: string; unit: string; value: (record: VitalRecord) => number | null }[] = [
+    { key: "weight", label: "Weight", unit: "kg", value: (record) => record.weightKg },
+    { key: "bmi", label: "BMI", unit: "", value: bmiOf },
+    { key: "bodyFat", label: "Body fat", unit: "%", value: (record) => record.bodyFatPct },
+    { key: "waist", label: "Waist", unit: "cm", value: (record) => record.waistCm },
+    { key: "hip", label: "Hip", unit: "cm", value: (record) => record.hipCm },
+    { key: "chest", label: "Chest", unit: "cm", value: (record) => record.chestCm },
+    { key: "arm", label: "Arm", unit: "cm", value: (record) => record.armCm },
+    { key: "thigh", label: "Thigh", unit: "cm", value: (record) => record.thighCm },
+    { key: "heartRate", label: "Resting heart rate", unit: "bpm", value: (record) => record.restingHeartRate },
+    { key: "systolic", label: "Systolic pressure", unit: "mmHg", value: (record) => record.systolic },
+    { key: "diastolic", label: "Diastolic pressure", unit: "mmHg", value: (record) => record.diastolic },
+  ];
+  const selectedMeasurement = measurementOptions.find((option) => option.key === measurementMetric) ?? measurementOptions[0];
+  const measurementChartData = athleteVitals
+    .map((record) => ({ date: record.recordedOn, value: selectedMeasurement.value(record) }))
+    .filter((record): record is { date: string; value: number } => record.value !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const attendanceMonths = new Map<string, { present: number; absent: number; excused: number }>();
+  history.forEach(({ session, status }) => {
+    const month = session.date.slice(0, 7);
+    const counts = attendanceMonths.get(month) ?? { present: 0, absent: 0, excused: 0 };
+    counts[status] += 1;
+    attendanceMonths.set(month, counts);
+  });
+  const attendanceChartData = Array.from(attendanceMonths.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([month, counts]) => {
+    const total = counts.present + counts.absent + counts.excused;
+    return {
+      month: new Date(`${month}-01T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+      rate: total ? Math.round((counts.present / total) * 100) : 0,
+    };
+  });
+  const measurementProgress = (pick: (record: VitalRecord) => number | null, unit: string, changeUnit = unit) => {
+    const latestRecord = athleteVitals.find((record) => pick(record) !== null);
+    if (!latestRecord) return "No measurement recorded";
+    const latestValue = pick(latestRecord);
+    if (latestValue === null) return "No measurement recorded";
+    let firstRecord: VitalRecord | undefined;
+    for (let index = athleteVitals.length - 1; index >= 0; index -= 1) {
+      if (pick(athleteVitals[index]) !== null) {
+        firstRecord = athleteVitals[index];
+        break;
+      }
+    }
+    if (!firstRecord || firstRecord.id === latestRecord.id) {
+      return `${latestValue}${unit} · first recorded ${formatDateYear(latestRecord.recordedOn)}`;
+    }
+    const firstValue = pick(firstRecord);
+    if (firstValue === null) return `${latestValue}${unit}`;
+    const change = Math.round((latestValue - firstValue) * 10) / 10;
+    return `${latestValue}${unit} · ${change > 0 ? "+" : ""}${change}${changeUnit} since ${formatDateYear(firstRecord.recordedOn)}`;
+  };
 
   const registerableCamps = selected
     ? camps.filter((camp) => !camp.archivedAt && camp.endDate >= today && !registrations.some((item) => item.participantId === selected.id && item.campId === camp.id && item.status !== "withdrawn"))
@@ -320,6 +388,7 @@ function AthleteRecords() {
     setCamps(data.camps);
     setParticipants(data.participants);
     setRegistrations(data.registrations);
+    setMonthlyPayments(data.monthlyPayments);
     setTransfers(data.transfers);
     setMembershipHistory((historyResult.data ?? []).map((row) => ({
       id: row.id, participantId: row.participant_id, previousStatus: row.previous_status,
@@ -686,6 +755,12 @@ function AthleteRecords() {
 
   const paymentView = (registration: Registration) => registrationView(registration, campById.get(registration.campId), today);
 
+  function printClientReport() {
+    document.body.classList.add("print-client-report");
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-client-report"), { once: true });
+    window.print();
+  }
+
   function toggleListedSelection() {
     const visibleIds = new Set(selectableListedIds);
     if (allSelectableListedSelected) {
@@ -717,6 +792,7 @@ function AthleteRecords() {
           actions={
             <>
               {filterCamp && <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link>}
+              {selected && <Link className="secondary-button" href="#client-report"><BarChart3 size={15} />View report</Link>}
               <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add client</Link>
             </>
           }
@@ -821,6 +897,82 @@ function AthleteRecords() {
                     <div className="stat-value stat-value-small">{lastAttended ? formatDateYear(lastAttended) : "—"}</div>
                     <p className="stat-foot">{recentAttended} {recentAttended === 1 ? "session" : "sessions"} in the last 30 days</p>
                   </article>
+                </section>
+
+                <section className="panel detail-panel client-report-panel" id="client-report">
+                  <div className="panel-heading">
+                    <div><h2>Client report</h2><p>Payment, attendance, and measured progress for {fullName(selected)}.</p></div>
+                    <button className="secondary-button small-button" type="button" onClick={printClientReport}><Printer size={15} />Print / Save PDF</button>
+                  </div>
+                  <div className="client-report-metrics">
+                    <article><span>Attendance rate</span><strong>{rate === null ? "—" : `${rate}%`}</strong><small>{presentCount} present · {absentCount} absent · {excusedCount} excused</small></article>
+                    <article><span>Monthly paid</span><strong>{formatMoney(monthlyPaidTotal)}</strong><small>{paidMonthlyPayments.length} payment records</small></article>
+                    <article><span>Monthly due</span><strong>{formatMoney(monthlyDueTotal)}</strong><small>{dueMonthlyPayments.length} unpaid or expired</small></article>
+                    <article><span>Weight progress</span><strong>{weightTrend.latest === null ? "—" : `${weightTrend.latest} kg`}</strong><small>{measurementProgress((record) => record.weightKg, " kg")}</small></article>
+                  </div>
+                  <div className="client-report-charts">
+                    <article className="client-report-chart">
+                      <div className="client-report-chart-heading"><div><h3>Attendance by month</h3><p>Present attendance as a percentage of all recorded marks</p></div></div>
+                      {attendanceChartData.length === 0 ? <div className="empty-state">No attendance to chart yet.</div> : (
+                        <div aria-label="Monthly attendance rate chart" className="client-report-chart-canvas" role="img">
+                          <ResponsiveContainer height="100%" width="100%">
+                            <LineChart data={attendanceChartData} margin={{ top: 8, right: 12, bottom: 0, left: -14 }}>
+                              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                              <XAxis axisLine={false} dataKey="month" tick={{ fill: "var(--text-secondary)", fontSize: 10 }} tickLine={false} />
+                              <YAxis axisLine={false} domain={[0, 100]} tick={{ fill: "var(--text-secondary)", fontSize: 10 }} tickFormatter={(value: number) => `${value}%`} tickLine={false} width={44} />
+                              <Tooltip formatter={(value) => [`${value ?? 0}%`, "Present"]} />
+                              <Line activeDot={{ r: 5 }} dataKey="rate" dot={{ fill: "var(--gold)", r: 3 }} name="Attendance" stroke="var(--gold)" strokeWidth={2} type="monotone" />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </article>
+                    <article className="client-report-chart">
+                      <div className="client-report-chart-heading">
+                        <div><h3>Measurements over time</h3><p>Compare a recorded measurement by date</p></div>
+                        <label className="client-report-metric-select">Measure
+                          <select aria-label="Choose a measurement to graph" onChange={(event) => {
+                            const option = measurementOptions.find((item) => item.key === event.target.value);
+                            if (option) setMeasurementMetric(option.key);
+                          }} value={measurementMetric}>
+                            {measurementOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      {measurementChartData.length === 0 ? <div className="empty-state">No {selectedMeasurement.label.toLowerCase()} measurements to chart yet.</div> : (
+                        <div aria-label={`${selectedMeasurement.label} progress chart`} className="client-report-chart-canvas" role="img">
+                          <ResponsiveContainer height="100%" width="100%">
+                            <LineChart data={measurementChartData} margin={{ top: 8, right: 12, bottom: 0, left: -14 }}>
+                              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                              <XAxis axisLine={false} dataKey="date" tick={{ fill: "var(--text-secondary)", fontSize: 10 }} tickFormatter={(value: string) => new Date(`${value}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })} tickLine={false} />
+                              <YAxis axisLine={false} domain={["auto", "auto"]} tick={{ fill: "var(--text-secondary)", fontSize: 10 }} tickLine={false} width={44} />
+                              <Tooltip formatter={(value) => [`${value ?? "—"}${selectedMeasurement.unit ? ` ${selectedMeasurement.unit}` : ""}`, selectedMeasurement.label]} labelFormatter={(label) => formatDateYear(String(label))} />
+                              <Line activeDot={{ r: 5 }} dataKey="value" dot={{ fill: "var(--gold)", r: 3 }} name={selectedMeasurement.label} stroke="var(--gold)" strokeWidth={2} type="monotone" />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </article>
+                  </div>
+                  <section className="client-report-payment-history">
+                    <div className="client-report-chart-heading"><div><h3>Monthly payment history</h3><p>{athleteMonthlyPayments.length} records · camp registration payments are listed below in Camps &amp; payments.</p></div></div>
+                    {athleteMonthlyPayments.length === 0 ? <div className="empty-state">No monthly payment records.</div> : (
+                      <div className="participant-table-wrap">
+                        <table className="participant-table payments-table">
+                          <thead><tr><th>MONTH</th><th>CAMP</th><th>AMOUNT</th><th>STATUS</th><th>PAID ON</th></tr></thead>
+                          <tbody>{athleteMonthlyPayments.map((payment) => (
+                            <tr key={payment.id}>
+                              <td>{new Date(`${payment.billingMonth}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</td>
+                              <td>{campById.get(payment.campId)?.name ?? "Camp"}</td>
+                              <td>{payment.status === "waived" ? "Waived" : formatMoney(payment.amount)}</td>
+                              <td><span className={`pay-badge ${payment.status === "paid" ? "pay-paid" : payment.status === "expired" ? "pay-expired" : payment.status === "waived" ? "pay-waitlisted" : "pay-unpaid"}`}>{payment.status[0].toUpperCase() + payment.status.slice(1)}</span></td>
+                              <td>{payment.paidAt ? formatDateYear(payment.paidAt) : "—"}</td>
+                            </tr>
+                          ))}</tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
                 </section>
 
                 <section className="panel detail-panel" id="camps-payments">
@@ -996,6 +1148,108 @@ function AthleteRecords() {
                     </>
                   )}
                 </section>
+
+                <article className="client-print-report">
+                  <header className="client-report-header">
+                    <div><p>STRIDE MANAGEMENT PORTAL</p><h1>Client Progress Report</h1></div>
+                    <span>Generated {formatDateYear(today)}</span>
+                  </header>
+                  <section className="client-report-section">
+                    <h2>Client overview</h2>
+                    <dl className="client-report-profile">
+                      <div><dt>Client</dt><dd>{fullName(selected)}</dd></div>
+                      <div><dt>Age</dt><dd>{age === null ? "—" : `${age} years`}</dd></div>
+                      <div><dt>Primary camp</dt><dd>{primaryCamp?.name ?? "No active primary camp"}</dd></div>
+                      <div><dt>Camp membership</dt><dd>{primaryRegistration?.membershipStatus ?? "Inactive / unassigned"}</dd></div>
+                    </dl>
+                  </section>
+                  <section className="client-report-section client-report-summary">
+                    <h2>Summary</h2>
+                    <div className="client-report-metrics">
+                      <div><span>Attendance</span><strong>{rate === null ? "No records" : `${rate}% present`}</strong><small>{presentCount} present · {absentCount} absent · {excusedCount} excused</small></div>
+                      <div><span>Monthly payments</span><strong>{formatMoney(monthlyPaidTotal)} paid</strong><small>{paidMonthlyPayments.length} paid · {dueMonthlyPayments.length} unpaid/expired ({formatMoney(monthlyDueTotal)} due)</small></div>
+                      <div><span>Camp payments</span><strong>{formatMoney(totalPaid)} paid</strong><small>{outstanding > 0 ? `${formatMoney(outstanding)} outstanding` : "Nothing outstanding"}</small></div>
+                      <div><span>Measurements</span><strong>{athleteVitals.length} records</strong><small>{measurementProgress((record) => record.weightKg, " kg")}</small></div>
+                    </div>
+                  </section>
+                  <section className="client-report-section">
+                    <h2>Monthly payment history</h2>
+                    {athleteMonthlyPayments.length === 0 ? <p>No monthly payment records.</p> : (
+                      <table>
+                        <thead><tr><th>Month</th><th>Camp</th><th>Amount</th><th>Status</th><th>Paid on</th></tr></thead>
+                        <tbody>{athleteMonthlyPayments.map((payment) => (
+                          <tr key={payment.id}>
+                            <td>{new Date(`${payment.billingMonth}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" })}</td>
+                            <td>{campById.get(payment.campId)?.name ?? "Camp"}</td>
+                            <td>{payment.status === "waived" ? "Waived" : formatMoney(payment.amount)}</td>
+                            <td>{payment.status[0].toUpperCase() + payment.status.slice(1)}</td>
+                            <td>{payment.paidAt ? formatDateYear(payment.paidAt) : "—"}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    )}
+                  </section>
+                  <section className="client-report-section">
+                    <h2>Camp payment history</h2>
+                    {athleteRegs.length === 0 ? <p>No camp payment records.</p> : (
+                      <table>
+                        <thead><tr><th>Camp</th><th>Amount</th><th>Status</th><th>Paid on</th><th>Method</th></tr></thead>
+                        <tbody>{athleteRegs.map((registration) => (
+                          <tr key={registration.id}>
+                            <td>{campById.get(registration.campId)?.name ?? "Camp"}</td>
+                            <td>{registration.amount > 0 ? formatMoney(registration.amount) : "Free"}</td>
+                            <td>{paymentView(registration).label}</td>
+                            <td>{registration.paidOn ? formatDateYear(registration.paidOn) : "—"}</td>
+                            <td>{registration.paymentMethod || "—"}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    )}
+                  </section>
+                  <section className="client-report-section">
+                    <h2>Attendance history</h2>
+                    {history.length === 0 ? <p>No attendance records.</p> : (
+                      <table>
+                        <thead><tr><th>Date</th><th>Session</th><th>Camp</th><th>Status</th></tr></thead>
+                        <tbody>{history.map((item) => (
+                          <tr key={`${item.sessionId}-${item.participantId}`}>
+                            <td>{formatDateYear(item.session.date)}</td>
+                            <td>{item.session.title}</td>
+                            <td>{campById.get(item.session.campId)?.name ?? "—"}</td>
+                            <td>{item.status[0].toUpperCase() + item.status.slice(1)}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    )}
+                  </section>
+                  <section className="client-report-section">
+                    <h2>Fitness measurements</h2>
+                    <p className="client-report-progress">
+                      Weight: {measurementProgress((record) => record.weightKg, " kg")}<br />
+                      BMI: {measurementProgress(bmiOf, "")}<br />
+                      Body fat: {measurementProgress((record) => record.bodyFatPct, "%", " pts")}
+                    </p>
+                    {athleteVitals.length === 0 ? <p>No fitness measurements recorded.</p> : (
+                      <table>
+                        <thead><tr><th>Date</th><th>Height</th><th>Weight</th><th>BMI</th><th>Body fat</th><th>Waist / hip / chest</th><th>Arm / thigh</th><th>Resting HR</th><th>Blood pressure</th></tr></thead>
+                        <tbody>{athleteVitals.map((record) => (
+                          <tr key={record.id}>
+                            <td>{formatDateYear(record.recordedOn)}</td>
+                            <td>{record.heightCm !== null ? `${record.heightCm} cm` : "—"}</td>
+                            <td>{record.weightKg !== null ? `${record.weightKg} kg` : "—"}</td>
+                            <td>{bmiOf(record) ?? "—"}</td>
+                            <td>{record.bodyFatPct !== null ? `${record.bodyFatPct}%` : "—"}</td>
+                            <td>{[record.waistCm, record.hipCm, record.chestCm].map((value) => value === null ? "—" : `${value} cm`).join(" / ")}</td>
+                            <td>{[record.armCm, record.thighCm].map((value) => value === null ? "—" : `${value} cm`).join(" / ")}</td>
+                            <td>{record.restingHeartRate !== null ? `${record.restingHeartRate} bpm` : "—"}</td>
+                            <td>{record.systolic !== null && record.diastolic !== null ? `${record.systolic}/${record.diastolic}` : "—"}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    )}
+                  </section>
+                  <footer>Confidential client report · Share only with authorized people.</footer>
+                </article>
               </>
             )}
           </div>
