@@ -4,7 +4,7 @@ import { escapeCsvCell } from "../src/lib/csv.ts";
 import { parseParticipantCsv } from "../src/lib/participant-csv.ts";
 import { parseSessionCsv, uniqueSessionRows } from "../src/lib/session-csv.ts";
 import { campDays, clearSessionStaffing, defaultSessionDays, isAssignedToCampOnDate, registrationView, sessionDatesInRange, startingRegistration, withExpiry } from "../src/lib/camp-model.ts";
-import { hasMeasurementInMonth, monthlyAttendanceStats, monthlyMeasurementComparison } from "../src/lib/report-analytics.ts";
+import { hasMeasurementInMonth, monthlyAttendanceStats, monthlyMeasurementComparison, summarizeSessionAttendance } from "../src/lib/report-analytics.ts";
 
 const headers = "id,first_name,last_name,email,guardian_name,guardian_email,active,paid";
 const camp = { id: "c", name: "Camp", location: "Malé", startDate: "2026-11-01", endDate: "2026-11-07", ageGroup: "All", capacity: 1, price: 100 };
@@ -143,6 +143,31 @@ test("monthly attendance ranking uses recorded marks and excludes cancelled sess
     { participantId: "p1", present: 1, marked: 2, rate: 50 },
     { participantId: "p2", present: 0, marked: 1, rate: 0 },
   ]);
+});
+
+test("session attendance separates unmarked clients from absences", () => {
+  const attendance = [
+    { sessionId: "session-1", participantId: "present", status: "present" },
+    { sessionId: "session-1", participantId: "absent", status: "absent" },
+    { sessionId: "session-1", participantId: "visitor", status: "excused" },
+    { sessionId: "session-2", participantId: "other-session", status: "present" },
+  ];
+
+  assert.deepEqual(summarizeSessionAttendance("session-1", attendance, ["present", "absent", "unmarked"]), {
+    present: 1,
+    absent: 1,
+    excused: 1,
+    marked: 3,
+    expected: 4,
+    unmarkedParticipantIds: ["unmarked"],
+    rate: 33,
+    statusByParticipant: new Map([
+      ["present", "present"],
+      ["absent", "absent"],
+      ["visitor", "excused"],
+    ]),
+  });
+  assert.equal(summarizeSessionAttendance("empty", attendance, []).rate, null);
 });
 
 test("monthly measurement comparison uses the latest reading and prior baseline", () => {

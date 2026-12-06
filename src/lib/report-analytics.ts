@@ -1,4 +1,4 @@
-import type { AttendanceRecord, CampSession, VitalRecord } from "@/lib/camp-model";
+import type { AttendanceRecord, AttendanceStatus, CampSession, VitalRecord } from "@/lib/camp-model";
 
 export type MonthlyAttendanceStat = {
   participantId: string;
@@ -6,6 +6,44 @@ export type MonthlyAttendanceStat = {
   marked: number;
   rate: number;
 };
+
+export type SessionAttendanceSummary = {
+  present: number;
+  absent: number;
+  excused: number;
+  marked: number;
+  expected: number;
+  unmarkedParticipantIds: string[];
+  rate: number | null;
+  statusByParticipant: Map<string, AttendanceStatus>;
+};
+
+export function summarizeSessionAttendance(
+  sessionId: string,
+  attendance: AttendanceRecord[],
+  expectedParticipantIds: string[],
+): SessionAttendanceSummary {
+  const statusByParticipant = new Map<string, AttendanceStatus>();
+  attendance
+    .filter((record) => record.sessionId === sessionId)
+    .forEach((record) => statusByParticipant.set(record.participantId, record.status));
+
+  const expectedIds = new Set([...expectedParticipantIds, ...statusByParticipant.keys()]);
+  const statuses = [...statusByParticipant.values()];
+  const present = statuses.filter((status) => status === "present").length;
+  const marked = statuses.length;
+
+  return {
+    present,
+    absent: statuses.filter((status) => status === "absent").length,
+    excused: statuses.filter((status) => status === "excused").length,
+    marked,
+    expected: expectedIds.size,
+    unmarkedParticipantIds: [...expectedIds].filter((participantId) => !statusByParticipant.has(participantId)),
+    rate: marked ? Math.round((present / marked) * 100) : null,
+    statusByParticipant,
+  };
+}
 
 export function monthlyAttendanceStats(
   month: string,

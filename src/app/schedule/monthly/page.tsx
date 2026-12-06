@@ -36,6 +36,7 @@ import {
   type MonthlyScheduleResult,
   type TrainerLeavePeriod,
 } from "@/lib/monthly-scheduling";
+import { summarizeSessionAttendance } from "@/lib/report-analytics";
 import { useCampWorkspace } from "@/lib/use-camp-workspace";
 
 type LeaveDraft = TrainerLeavePeriod & { key: string };
@@ -53,6 +54,11 @@ const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
   { value: "absent", label: "Absent" },
   { value: "excused", label: "Excused" },
 ];
+const attendanceStatusLabels: Record<AttendanceStatus, string> = {
+  present: "Present",
+  absent: "Absent",
+  excused: "Excused",
+};
 
 function MonthlyScheduleContent() {
   const { data, loading, error: loadError, client } = useCampWorkspace();
@@ -68,6 +74,9 @@ function MonthlyScheduleContent() {
   const [attendanceVisitorIds, setAttendanceVisitorIds] = useState<string[]>([]);
   const [attendanceBusy, setAttendanceBusy] = useState(false);
   const [attendanceError, setAttendanceError] = useState("");
+  const [scheduleView, setScheduleView] = useState<"calendar" | "attendance">("attendance");
+  const [attendanceLayout, setAttendanceLayout] = useState<"session" | "client">("session");
+  const [clientAttendanceSearch, setClientAttendanceSearch] = useState("");
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [plannerBusy, setPlannerBusy] = useState(false);
   const [plannerError, setPlannerError] = useState("");
@@ -93,6 +102,7 @@ function MonthlyScheduleContent() {
   const assignments = staffOverride ?? data.sessionTrainers;
   const attendance = attendanceOverride ?? data.attendance;
   const campById = useMemo(() => new Map(data.camps.map((camp) => [camp.id, camp])), [data.camps]);
+  const participantById = useMemo(() => new Map(data.participants.map((participant) => [participant.id, participant])), [data.participants]);
   const trainerById = useMemo(() => new Map(data.trainers.map((trainer) => [trainer.id, trainer])), [data.trainers]);
   const activeTrainers = data.trainers.filter((trainer) => trainer.active);
   const maxCrewSize = Math.max(2, data.trainers.length);
@@ -193,6 +203,7 @@ function MonthlyScheduleContent() {
         session.id === target.id ? { ...session, status: "completed" } : session,
       )));
       setNotice(`Saved attendance for “${target.title}”.`);
+      setScheduleView("attendance");
       setAttendanceSessionId("");
     } catch (problem) {
       setAttendanceError(`Could not save attendance: ${problem instanceof Error ? problem.message : "Unknown error"}`);
@@ -710,6 +721,68 @@ function MonthlyScheduleContent() {
     : [];
   const attendanceDraftCount = (status: AttendanceStatus) =>
     Object.values(attendanceDraft).filter((value) => value === status).length;
+  const sessionAttendanceSummaries = visibleSessions.map((session) => {
+    const roster = attendanceRosterFor(session);
+    const isDue = session.status !== "cancelled" && (session.date <= today || session.status === "completed");
+    const expectedParticipantIds = session.status === "cancelled"
+      ? attendance.filter((record) => record.sessionId === session.id).map((record) => record.participantId)
+      : roster.map((participant) => participant.id);
+    return {
+      session,
+      roster,
+      isDue,
+      ...summarizeSessionAttendance(session.id, attendance, expectedParticipantIds),
+    };
+  });
+  const dueAttendanceSummaries = sessionAttendanceSummaries.filter((summary) => summary.isDue);
+  const markedAttendanceCount = dueAttendanceSummaries.reduce((total, summary) => total + summary.marked, 0);
+  const presentAttendanceCount = dueAttendanceSummaries.reduce((total, summary) => total + summary.present, 0);
+  const attendanceRate = markedAttendanceCount
+    ? Math.round((presentAttendanceCount / markedAttendanceCount) * 100)
+    : null;
+  const recordedDueSessionCount = dueAttendanceSummaries.filter((summary) => summary.marked > 0).length;
+  const unmarkedParticipantCount = dueAttendanceSummaries.reduce(
+    (total, summary) => total + summary.unmarkedParticipantIds.length,
+    0,
+  );
+  const sortedAttendanceSummaries = [...sessionAttendanceSummaries].sort((a, b) =>
+    a.session.date.localeCompare(b.session.date) ||
+    a.session.startTime.localeCompare(b.session.startTime),
+  );
+  const campAttendanceSessions = sessionAttendanceSummaries
+    .filter(({ session }) => session.campId === campFilter && session.status !== "cancelled")
+    .sort((a, b) => a.session.date.localeCompare(b.session.date) || a.session.startTime.localeCompare(b.session.startTime));
+  const campAttendanceClientIds = new Set(campAttendanceSessions.flatMap(({ roster }) => roster.map((person) => person.id)));
+  const normalizedClientAttendanceSearch = clientAttendanceSearch.trim().toLocaleLowerCase();
+  const attendanceClientRows = [...campAttendanceClientIds]
+    .map((participantId) => {
+      const participant = participantById.get(participantId);
+      if (!participant) return null;
+      const cells = campAttendanceSessions.map((summary) => {
+        const status = summary.statusByParticipant.get(participantId);
+        const expected = summary.roster.some((person) => person.id === participantId);
+        const cellStatus: AttendanceStatus | "unmarked" | null = status ?? (summary.isDue && expected ? "unmarked" : null);
+        return {
+          expected,
+          status: cellStatus,
+        };
+      });
+      const present = cells.filter((cell) => cell.status === "present").length;
+      const absent = cells.filter((cell) => cell.status === "absent").length;
+      const excused = cells.filter((cell) => cell.status === "excused").length;
+      const marked = present + absent + excused;
+      return {
+        participant,
+        cells,
+        present,
+        marked,
+        rate: marked ? Math.round((present / marked) * 100) : null,
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null)
+    .filter((row) => fullName(row.participant).toLocaleLowerCase().includes(normalizedClientAttendanceSearch))
+    .sort((a, b) => a.participant.lastName.localeCompare(b.participant.lastName) ||
+      a.participant.firstName.localeCompare(b.participant.firstName));
 
   return (
     <AppShell active="calendar" breadcrumb="Calendar" campCount={data.camps.length} athleteCount={data.participants.length}>
@@ -717,7 +790,7 @@ function MonthlyScheduleContent() {
         <ModuleHeading
           eyebrow="PROGRAMS"
           title="Calendar"
-          description="Manage every camp session from one calendar: add sessions, assign trainers, and record attendance."
+          description="Review attendance by session or client, then switch to the calendar to manage sessions and trainers."
           actions={(
             <div className="schedule-header-actions monthly-header-actions">
               <button className="secondary-button" disabled={loading || plannerBusy} onClick={openPlanner} type="button"><CalendarDays size={15} />Bulk add month sessions</button>
@@ -746,6 +819,38 @@ function MonthlyScheduleContent() {
               {data.camps.map((camp) => <option key={camp.id} value={camp.id}>{camp.name}</option>)}
             </select>
           </label>
+          <div className="monthly-view-controls" aria-label="Schedule view" role="group">
+            <button
+              aria-pressed={scheduleView === "calendar"}
+              className={`secondary-button${scheduleView === "calendar" ? " monthly-view-active" : ""}`}
+              onClick={() => setScheduleView("calendar")}
+              type="button"
+            ><CalendarDays size={14} />Calendar</button>
+            <button
+              aria-pressed={scheduleView === "attendance"}
+              className={`secondary-button${scheduleView === "attendance" ? " monthly-view-active" : ""}`}
+              onClick={() => setScheduleView("attendance")}
+              type="button"
+            ><Check size={14} />Attendance summary</button>
+          </div>
+          {scheduleView === "attendance" && (
+            <div className="attendance-layout-controls" aria-label="Attendance layout" role="group">
+              <button
+                aria-pressed={attendanceLayout === "session"}
+                className={`secondary-button${attendanceLayout === "session" ? " monthly-view-active" : ""}`}
+                onClick={() => setAttendanceLayout("session")}
+                type="button"
+              >By session</button>
+              <button
+                aria-pressed={attendanceLayout === "client"}
+                className={`secondary-button${attendanceLayout === "client" ? " monthly-view-active" : ""}`}
+                disabled={!campFilter}
+                onClick={() => setAttendanceLayout("client")}
+                title={campFilter ? undefined : "Select a camp to view attendance by client"}
+                type="button"
+              >By client</button>
+            </div>
+          )}
         </section>
 
         {importCamp && !importCamp.archivedAt && (
@@ -762,6 +867,8 @@ function MonthlyScheduleContent() {
           </section>
         )}
 
+        {scheduleView === "calendar" ? (
+        <>
         <section aria-label={`${monthLabel(month)} calendar`} className="panel monthly-calendar-panel">
           <div className="monthly-calendar-weekdays">
             {weekdays.map((day) => <div key={day.value}>{day.label}</div>)}
@@ -849,6 +956,192 @@ function MonthlyScheduleContent() {
         </section>
 
         <footer className="dashboard-footer"><span>{visibleSessions.length} scheduled session{visibleSessions.length === 1 ? "" : "s"} · L = leader · H = helper</span><span>{data.trainers.filter((trainer) => trainer.active).length} active trainers</span></footer>
+        </>
+        ) : (
+          <section aria-label={`${monthLabel(month)} attendance`} className="panel attendance-review-panel">
+            <header className="attendance-review-heading">
+              <div>
+                <p className="module-eyebrow">ATTENDANCE OVERVIEW</p>
+                <h2>{monthLabel(month)}{campFilter ? ` · ${campById.get(campFilter)?.name ?? "Selected camp"}` : " · All camps"}</h2>
+                <p>Review recorded attendance by session, or compare clients across a selected camp’s sessions.</p>
+              </div>
+              <span className="attendance-period-count">{sessionAttendanceSummaries.length} session{sessionAttendanceSummaries.length === 1 ? "" : "s"}</span>
+            </header>
+            <div className="attendance-metric-grid">
+              <article className="attendance-metric-card">
+                <span>Attendance rate</span>
+                <strong>{attendanceRate === null ? "—" : `${attendanceRate}%`}</strong>
+                <small>{presentAttendanceCount} present of {markedAttendanceCount} recorded marks</small>
+              </article>
+              <article className="attendance-metric-card">
+                <span>Sessions recorded</span>
+                <strong>{recordedDueSessionCount}<small> / {dueAttendanceSummaries.length}</small></strong>
+                <small>Past or completed sessions</small>
+              </article>
+              <article className="attendance-metric-card">
+                <span>Clients not marked</span>
+                <strong>{unmarkedParticipantCount}</strong>
+                <small>Expected marks in past or completed sessions</small>
+              </article>
+              <article className="attendance-metric-card">
+                <span>Present marks</span>
+                <strong>{presentAttendanceCount}</strong>
+                <small>Across non-cancelled sessions with marks</small>
+              </article>
+            </div>
+
+            {attendanceLayout === "session" ? (
+              sortedAttendanceSummaries.length ? (
+                <div className="attendance-date-groups">
+                  {[...new Set(sortedAttendanceSummaries.map(({ session }) => session.date))].map((date) => (
+                    <section className="attendance-date-group" key={date}>
+                      <h3>{formatLongDate(date)}</h3>
+                      <div className="attendance-session-list">
+                        {sortedAttendanceSummaries.filter(({ session }) => session.date === date).map((summary) => {
+                          const { session } = summary;
+                          const statusLabel = session.status === "cancelled" ? "Cancelled" :
+                            session.status === "completed" ? "Completed" :
+                              summary.marked ? "Attendance recorded" :
+                                summary.isDue ? "Needs attendance" : "Scheduled";
+                          const statusClass = session.status === "cancelled" ? "cancelled" :
+                            session.status === "completed" || summary.marked ? "completed" :
+                              summary.isDue ? "needs-attendance" : "scheduled";
+                          const unmarkedIds = summary.isDue ? summary.unmarkedParticipantIds : [];
+                          const peopleForStatus = (status: AttendanceStatus) => summary.roster
+                            .filter((participant) => summary.statusByParticipant.get(participant.id) === status)
+                            .map(fullName);
+                          const unmarkedNames = unmarkedIds
+                            .map((participantId) => participantById.get(participantId))
+                            .filter((participant): participant is NonNullable<typeof participant> => participant !== undefined)
+                            .map(fullName);
+                          return (
+                            <article className="attendance-session-review-card" key={session.id}>
+                              <div className="attendance-session-card-heading">
+                                <div className="attendance-session-copy">
+                                  <span>{campById.get(session.campId)?.name ?? "Camp"} · {session.startTime}–{session.endTime}</span>
+                                  <h4>{session.title}</h4>
+                                </div>
+                                <span className={`attendance-session-status attendance-session-status-${statusClass}`}>{statusLabel}</span>
+                              </div>
+                              <div className="attendance-session-status-counts">
+                                {attendanceOptions.map((option) => (
+                                  <div className={`attendance-count attendance-count-${option.value}`} key={option.value}>
+                                    <strong>{summary[option.value]}</strong><span>{option.label}</span>
+                                  </div>
+                                ))}
+                                <div className="attendance-count attendance-count-unmarked">
+                                  <strong>{summary.isDue ? unmarkedIds.length : summary.expected}</strong>
+                                  <span>{summary.isDue ? "Not marked" : session.status === "cancelled" ? "Recorded" : "On roster"}</span>
+                                </div>
+                              </div>
+                              <div className="attendance-session-card-footer">
+                                <span>{summary.isDue
+                                  ? `${summary.marked} of ${summary.expected} clients marked${summary.rate === null ? "" : ` · ${summary.rate}% attendance`}`
+                                  : session.status === "cancelled"
+                                    ? `${summary.marked} attendance marks recorded`
+                                    : `${summary.expected} clients on roster · Attendance not due`}</span>
+                                {session.status !== "cancelled" && (
+                                  <button className="monthly-session-attendance" onClick={() => openAttendance(session)} type="button">
+                                    <Check size={13} />{summary.marked ? "Update attendance" : "Record attendance"}
+                                  </button>
+                                )}
+                              </div>
+                              <details className="attendance-client-details">
+                                <summary>Review client list</summary>
+                                <div className="attendance-client-groups">
+                                  {attendanceOptions.map((option) => {
+                                    const names = peopleForStatus(option.value);
+                                    return names.length ? (
+                                      <div className={`attendance-client-group attendance-client-group-${option.value}`} key={option.value}>
+                                        <strong>{option.label} <span>{names.length}</span></strong>
+                                        <p>{names.join(", ")}</p>
+                                      </div>
+                                    ) : null;
+                                  })}
+                                  {unmarkedNames.length > 0 && (
+                                    <div className="attendance-client-group attendance-client-group-unmarked">
+                                      <strong>Not marked <span>{unmarkedNames.length}</span></strong>
+                                      <p>{unmarkedNames.join(", ")}</p>
+                                    </div>
+                                  )}
+                                  {!summary.expected && <p className="attendance-no-roster">No clients were assigned to this session.</p>}
+                                </div>
+                              </details>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <div className="attendance-view-empty">
+                  <Check size={22} />
+                  <strong>No sessions in {monthLabel(month)}</strong>
+                  <p>Choose another month or add sessions from Calendar view.</p>
+                  <button className="secondary-button" onClick={() => setScheduleView("calendar")} type="button"><CalendarDays size={14} />Open Calendar</button>
+                </div>
+              )
+            ) : !campFilter ? (
+              <div className="attendance-view-empty"><Users size={22} /><strong>Select a camp</strong><p>Choose one camp above to compare clients across its sessions.</p></div>
+            ) : (
+              <>
+                <div className="attendance-client-table-heading">
+                  <div><h3>Attendance by client</h3><p>Each column is a session. A dash means not enrolled or not yet due; a dot means expected but not marked.</p></div>
+                  <label className="attendance-client-search">Search clients
+                    <input onChange={(event) => setClientAttendanceSearch(event.target.value)} placeholder="Name" type="search" value={clientAttendanceSearch} />
+                  </label>
+                </div>
+                {campAttendanceSessions.length ? (
+                  attendanceClientRows.length ? (
+                    <div className="attendance-matrix-scroll">
+                      <table aria-label={`${campById.get(campFilter)?.name ?? "Camp"} attendance by client`} className="attendance-matrix">
+                        <thead>
+                          <tr>
+                            <th scope="col">Client</th>
+                            {campAttendanceSessions.map(({ session }) => (
+                              <th key={session.id} scope="col">
+                                <span>{formatDate(session.date)}</span><small>{session.title}</small>
+                              </th>
+                            ))}
+                            <th scope="col">Present</th><th scope="col">Marked</th><th scope="col">Rate</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {attendanceClientRows.map((row) => (
+                            <tr key={row.participant.id}>
+                              <th scope="row">{fullName(row.participant)}</th>
+                              {row.cells.map((cell, index) => {
+                                const label = cell.status === "unmarked" ? "Not marked" :
+                                  cell.status ? attendanceStatusLabels[cell.status] :
+                                    cell.expected ? "Not marked yet" : "Not enrolled";
+                                const mark = cell.status === "present" ? "P" :
+                                  cell.status === "absent" ? "A" :
+                                    cell.status === "excused" ? "E" :
+                                      cell.status === "unmarked" ? "·" : "—";
+                                return (
+                                  <td key={campAttendanceSessions[index].session.id}>
+                                    <span aria-label={`${label} for ${fullName(row.participant)} on ${formatLongDate(campAttendanceSessions[index].session.date)}`} className={`attendance-matrix-mark${cell.status ? ` attendance-matrix-${cell.status}` : ""}`} title={label}>{mark}</span>
+                                  </td>
+                                );
+                              })}
+                              <td>{row.present}</td><td>{row.marked}</td><td>{row.rate === null ? "—" : `${row.rate}%`}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : <p className="attendance-view-empty">No clients match this search.</p>
+                ) : <p className="attendance-view-empty">No sessions for this camp in {monthLabel(month)}.</p>}
+                <div className="attendance-matrix-legend" aria-label="Attendance status legend">
+                  {attendanceOptions.map((option) => <span key={option.value}><i className={`attendance-matrix-mark attendance-matrix-${option.value}`}>{option.value[0].toUpperCase()}</i>{option.label}</span>)}
+                  <span><i className="attendance-matrix-mark attendance-matrix-unmarked">·</i>Not marked</span>
+                  <span><i className="attendance-matrix-mark">—</i>Not enrolled / not yet due</span>
+                </div>
+              </>
+            )}
+          </section>
+        )}
       </div>
 
       {plannerOpen && (
