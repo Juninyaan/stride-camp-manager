@@ -41,7 +41,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
             <Link aria-current={active === "dashboard" ? "page" : undefined} className={`nav-link ${active === "dashboard" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Dashboard</Link>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
-            <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
+            <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
             <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments</Link>
             <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
           </div>
@@ -56,7 +56,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
             <div className="help-icon"><Activity size={16} /></div>
             <strong>Keep your camps moving</strong>
             <p>Record payments to confirm places, then take attendance as athletes arrive.</p>
-            <Link href="/schedule" onClick={closeNav}>View schedule <ArrowRight size={14} /></Link>
+            <Link href="/schedule/monthly" onClick={closeNav}>View calendar <ArrowRight size={14} /></Link>
           </div>
           {client ? (
             <button className="profile-button" onClick={() => client.auth.signOut()} type="button">

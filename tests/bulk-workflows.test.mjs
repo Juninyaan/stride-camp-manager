@@ -1,11 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { escapeCsvCell } from "../src/lib/csv.ts";
 import { parseParticipantCsv } from "../src/lib/participant-csv.ts";
 import { parseSessionCsv, uniqueSessionRows } from "../src/lib/session-csv.ts";
-import { campDays, clearSessionStaffing, defaultSessionDays, registrationView, sessionDatesInRange, startingRegistration, withExpiry } from "../src/lib/camp-model.ts";
+import { campDays, clearSessionStaffing, defaultSessionDays, isAssignedToCampOnDate, registrationView, sessionDatesInRange, startingRegistration, withExpiry } from "../src/lib/camp-model.ts";
+import { hasMeasurementInMonth, monthlyAttendanceStats, monthlyMeasurementComparison } from "../src/lib/report-analytics.ts";
 
 const headers = "id,first_name,last_name,email,guardian_name,guardian_email,active,paid";
 const camp = { id: "c", name: "Camp", location: "Malé", startDate: "2026-11-01", endDate: "2026-11-07", ageGroup: "All", capacity: 1, price: 100 };
+
+test("CSV export quotes cells and neutralizes spreadsheet formulas", () => {
+  assert.equal(escapeCsvCell('A, "B"'), '"A, ""B"""');
+  assert.equal(escapeCsvCell("=2+2"), "\"'=2+2\"");
+});
 
 test("CSV parses quoted commas, escaped quotes, line breaks and BOM", () => {
   const rows = parseParticipantCsv(`\uFEFF${headers}\r\n,"A, B","O""Neil",,"Guardian\nName",,active,unpaid\r\n`);
@@ -91,6 +98,74 @@ test("unpaid athletes can be active and expired payments do not remove them", ()
   assert.equal(expired.status, "registered");
   assert.equal(expired.paymentStatus, "expired");
   assert.equal(registrationView(expired, camp, "2026-11-08").label, "Expired");
+});
+
+test("camp assignment changes on the inclusive transfer date", () => {
+  const registrations = [
+    { id: "from", campId: "old", participantId: "p", registeredAt: "2026-11-01", membershipStatus: "inactive", isPrimary: false, status: "withdrawn", paymentStatus: "unpaid", amount: 0, paidOn: "", expiresOn: "", paymentMethod: "", paymentReference: "" },
+    { id: "to", campId: "new", participantId: "p", registeredAt: "2026-12-10", membershipStatus: "active", isPrimary: true, status: "registered", paymentStatus: "unpaid", amount: 0, paidOn: "", expiresOn: "", paymentMethod: "", paymentReference: "" },
+  ];
+  const transfers = [{ id: "t", participantId: "p", fromCampId: "old", toCampId: "new", effectiveOn: "2026-12-10", status: "applied", reason: "", resultMessage: "", createdAt: "2026-12-01T10:00:00Z" }];
+
+  assert.equal(isAssignedToCampOnDate("p", "new", "2026-12-09", registrations, transfers), false);
+  assert.equal(isAssignedToCampOnDate("p", "new", "2026-12-10", registrations, transfers), true);
+  assert.equal(isAssignedToCampOnDate("p", "old", "2026-12-09", registrations, transfers), true);
+  assert.equal(isAssignedToCampOnDate("p", "old", "2026-12-10", registrations, transfers), false);
+});
+
+test("scheduled transfers apply prospectively but blocked and cancelled transfers do not", () => {
+  const registration = { id: "from", campId: "old", participantId: "p", registeredAt: "2026-11-01", membershipStatus: "active", isPrimary: true, status: "registered", paymentStatus: "unpaid", amount: 0, paidOn: "", expiresOn: "", paymentMethod: "", paymentReference: "" };
+  const transfer = { id: "t", participantId: "p", fromCampId: "old", toCampId: "new", effectiveOn: "2026-12-10", status: "scheduled", reason: "", resultMessage: "", createdAt: "2026-12-01T10:00:00Z" };
+
+  assert.equal(isAssignedToCampOnDate("p", "new", "2026-12-09", [registration], [transfer]), false);
+  assert.equal(isAssignedToCampOnDate("p", "new", "2026-12-10", [registration], [transfer]), true);
+  assert.equal(isAssignedToCampOnDate("p", "old", "2026-12-09", [registration], [transfer]), true);
+  assert.equal(isAssignedToCampOnDate("p", "old", "2026-12-10", [registration], [{ ...transfer, status: "blocked" }]), true);
+  assert.equal(isAssignedToCampOnDate("p", "new", "2026-12-10", [registration], [{ ...transfer, status: "cancelled" }]), false);
+});
+
+test("monthly attendance ranking uses recorded marks and excludes cancelled sessions", () => {
+  const sessions = [
+    { id: "s1", campId: "c", title: "One", date: "2026-11-02", startTime: "10:00", endTime: "11:00", status: "completed", cancelReason: "" },
+    { id: "s2", campId: "c", title: "Two", date: "2026-11-03", startTime: "10:00", endTime: "11:00", status: "scheduled", cancelReason: "" },
+    { id: "s3", campId: "c", title: "Cancelled", date: "2026-11-04", startTime: "10:00", endTime: "11:00", status: "cancelled", cancelReason: "" },
+    { id: "s4", campId: "c", title: "Other month", date: "2026-10-30", startTime: "10:00", endTime: "11:00", status: "completed", cancelReason: "" },
+  ];
+  const attendance = [
+    { sessionId: "s1", participantId: "p1", status: "present" },
+    { sessionId: "s2", participantId: "p1", status: "absent" },
+    { sessionId: "s1", participantId: "p2", status: "excused" },
+    { sessionId: "s3", participantId: "p2", status: "present" },
+    { sessionId: "s4", participantId: "p2", status: "present" },
+  ];
+
+  assert.deepEqual(monthlyAttendanceStats("2026-11", sessions, attendance), [
+    { participantId: "p1", present: 1, marked: 2, rate: 50 },
+    { participantId: "p2", present: 0, marked: 1, rate: 0 },
+  ]);
+});
+
+test("monthly measurement comparison uses the latest reading and prior baseline", () => {
+  const vital = (id, participantId, recordedOn, weightKg, notes = "") => ({
+    id, participantId, recordedOn, weightKg, heightCm: null, bmi: null, bodyFatPct: null,
+    waistCm: null, hipCm: null, chestCm: null, armCm: null, thighCm: null,
+    restingHeartRate: null, systolic: null, diastolic: null, notes,
+  });
+  const vitals = [
+    vital("old", "p1", "2026-10-20", 80),
+    vital("first", "p1", "2026-11-02", 79),
+    vital("latest", "p1", "2026-11-20", 78),
+    vital("note-only", "p2", "2026-11-10", null, "Progress check"),
+  ];
+  const comparison = monthlyMeasurementComparison(vitals, "p1", "2026-11", (record) => record.weightKg);
+
+  assert.equal(comparison.baselineValue, 80);
+  assert.equal(comparison.currentValue, 78);
+  assert.equal(comparison.change, -2);
+  assert.equal(comparison.currentRecord?.id, "latest");
+  assert.equal(monthlyMeasurementComparison(vitals, "p2", "2026-11", (record) => record.weightKg).change, null);
+  assert.equal(hasMeasurementInMonth(vitals, "p1", "2026-11"), true);
+  assert.equal(hasMeasurementInMonth(vitals, "p2", "2026-11"), false);
 });
 
 test("location weekday defaults cover the complete camp", () => {

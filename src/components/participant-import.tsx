@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { escapeCsvCell } from "@/lib/csv";
 import { importColumns, parseParticipantCsv, type ImportRow } from "@/lib/participant-csv";
 import type { Camp, Participant, Registration } from "@/lib/camp-model";
 
@@ -34,9 +35,7 @@ export function ParticipantImport({ client, camps, participants, registrations, 
         registration?.status === "withdrawn" ? "inactive" : "active",
         registration && registration.paymentStatus !== "unpaid" && registration.paidOn ? "paid" : "unpaid", person.phone];
     });
-    // Prefix spreadsheet formula-like values to prevent formula execution on opening the CSV.
-    const escape = (value: string) => `"${(/^(?:'|[\s]*[=+\-@\t\r])/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
-    const csv = [importColumns.join(","), ...data.map((line) => line.map(escape).join(","))].join("\r\n") + "\r\n";
+    const csv = [importColumns.join(","), ...data.map((line) => line.map(escapeCsvCell).join(","))].join("\r\n") + "\r\n";
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url; link.download = mode === "template" ? "athlete-import-template.csv" : mode === "all" ? "all-athletes.csv" : "camp-athletes.csv"; link.click();

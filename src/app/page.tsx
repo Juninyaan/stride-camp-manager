@@ -30,6 +30,7 @@ import {
   formatTime,
   fullName,
   initialsOf,
+  isAssignedToCampOnDate,
   loadCampData,
   localDate,
   seedData,
@@ -43,6 +44,7 @@ import {
   type Camp,
   type CampColor,
   type CampSession,
+  type CampTransfer,
   type Participant,
   type Registration,
   type Trainer,
@@ -70,6 +72,7 @@ function HomeWorkspace() {
   const [camps, setCamps] = useState<Camp[]>(() => (client ? [] : seedData().camps));
   const [participants, setParticipants] = useState<Participant[]>(() => (client ? [] : seedData().participants));
   const [registrations, setRegistrations] = useState<Registration[]>(() => (client ? [] : seedData().registrations));
+  const [transfers, setTransfers] = useState<CampTransfer[]>(() => (client ? [] : seedData().transfers));
   const [sessions, setSessions] = useState<CampSession[]>(() => (client ? [] : seedData().sessions));
   const [trainers, setTrainers] = useState<Trainer[]>(() => (client ? [] : seedData().trainers));
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => (client ? [] : seedData().attendance));
@@ -108,6 +111,7 @@ function HomeWorkspace() {
         setCamps(data.camps);
         setParticipants(data.participants);
         setRegistrations(data.registrations);
+        setTransfers(data.transfers);
         setSessions(data.sessions);
         setTrainers(data.trainers);
         setAttendance(data.attendance);
@@ -195,9 +199,10 @@ function HomeWorkspace() {
   const attendanceSession = modal?.type === "attendance" ? sessions.find((item) => item.id === modal.sessionId) : undefined;
   const attendanceRoster = attendanceSession
     ? participants
-        .filter((participant) => regs.some((item) =>
-          item.participantId === participant.id && item.campId === attendanceSession.campId &&
-          item.status === "registered" && item.membershipStatus === "active") && !participant.archivedAt)
+        .filter((participant) => attendance.some((item) => item.sessionId === attendanceSession.id && item.participantId === participant.id) ||
+          (!participant.archivedAt && isAssignedToCampOnDate(
+            participant.id, attendanceSession.campId, attendanceSession.date, regs, transfers,
+          )))
         .sort((a, b) => a.lastName.localeCompare(b.lastName))
     : [];
 
@@ -450,7 +455,7 @@ function HomeWorkspace() {
           eyebrow="WORKSPACE"
           title="Dashboard"
           description="A clear view of your camps, sessions, athletes, and the work that needs attention."
-          actions={<Link className="secondary-button" href="/schedule">Open schedule <ArrowRight size={15} /></Link>}
+          actions={<Link className="secondary-button" href="/schedule/monthly">Open calendar <ArrowRight size={15} /></Link>}
         />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
@@ -483,7 +488,7 @@ function HomeWorkspace() {
           <article className="panel overview-agenda">
             <div className="panel-heading">
               <div><h2>Coming up</h2><p>{upcomingSessions.length ? `${upcomingSessions.length} upcoming sessions across your camps` : "Your next sessions will appear here"}</p></div>
-              <Link className="text-link" href="/schedule">Full schedule <ArrowRight size={15} /></Link>
+              <Link className="text-link" href="/schedule/monthly">Full calendar <ArrowRight size={15} /></Link>
             </div>
             <div className="overview-session-list">
               {dashboardSessions.length === 0 ? (
@@ -521,7 +526,7 @@ function HomeWorkspace() {
                 <span><strong>Waitlist</strong><small>{waitlistedCount} athletes waiting for a place</small></span>
                 <ArrowRight size={16} />
               </Link>
-              <Link className="attention-link" href="/schedule">
+              <Link className="attention-link" href="/schedule/monthly">
                 <span className="attention-icon attention-icon-schedule"><Activity size={17} /></span>
                 <span><strong>Attendance</strong><small>{overallRate === null ? "No attendance recorded yet" : `${overallRate}% average present rate`}</small></span>
                 <ArrowRight size={16} />
@@ -540,9 +545,9 @@ function HomeWorkspace() {
               <span className="module-launch-copy"><strong>Camps</strong><span>Programs, rosters, and camp schedules</span></span>
               <span className="module-launch-meta">{camps.length} camps <ArrowRight size={15} /></span>
             </Link>
-            <Link className="module-launch-card" href="/schedule">
+            <Link className="module-launch-card" href="/schedule/monthly">
               <span className="module-launch-icon stat-icon-peach"><Clock3 size={19} /></span>
-              <span className="module-launch-copy"><strong>Schedule</strong><span>Sessions and attendance by camp</span></span>
+              <span className="module-launch-copy"><strong>Calendar</strong><span>Sessions, trainer assignments, and attendance</span></span>
               <span className="module-launch-meta">{upcomingSessions.length} upcoming <ArrowRight size={15} /></span>
             </Link>
             <Link className="module-launch-card" href="/participants">

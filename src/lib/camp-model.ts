@@ -275,6 +275,44 @@ export function withExpiry(registration: Registration, today: string): Registrat
   return registration;
 }
 
+export function isAssignedToCampOnDate(
+  participantId: string,
+  campId: string,
+  date: string,
+  registrations: Registration[],
+  transfers: CampTransfer[],
+) {
+  const participantRegistrations = registrations.filter((item) => item.participantId === participantId);
+  const eligibleOnDate = (registration: Registration) =>
+    registration.membershipStatus === "active" &&
+    registration.registeredAt.slice(0, 10) <= date &&
+    (registration.status === "registered" ||
+      (registration.status === "expired" && Boolean(registration.paidOn) && registration.expiresOn >= date));
+  const participantTransfers = transfers
+    .filter((item) => item.participantId === participantId && (item.status === "applied" || item.status === "scheduled"))
+    .sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn) || a.createdAt.localeCompare(b.createdAt));
+
+  if (!participantTransfers.some((item) => item.fromCampId === campId || item.toCampId === campId)) {
+    return participantRegistrations.some((item) => item.campId === campId && eligibleOnDate(item));
+  }
+
+  let assignedCampId = participantTransfers[0].fromCampId;
+  const initialRegistration = participantRegistrations.find((item) => item.campId === assignedCampId);
+  let assignmentStart = initialRegistration?.registeredAt.slice(0, 10) ?? "";
+
+  for (const transfer of participantTransfers) {
+    if (date < transfer.effectiveOn) break;
+    assignedCampId = transfer.toCampId;
+    assignmentStart = transfer.effectiveOn;
+  }
+
+  if (assignedCampId !== campId || !assignmentStart || date < assignmentStart) return false;
+
+  const currentRegistration = participantRegistrations.find((item) => item.isPrimary);
+  if (currentRegistration?.campId === campId) return eligibleOnDate(currentRegistration);
+  return true;
+}
+
 export function startingRegistration(camp: Camp, enrolled: number): Omit<Registration, "id" | "campId" | "participantId"> {
   const full = enrolled >= camp.capacity;
   const free = camp.price <= 0 && !full;

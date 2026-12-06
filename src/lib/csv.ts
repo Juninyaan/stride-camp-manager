@@ -1,3 +1,8 @@
+export function escapeCsvCell(value: string) {
+  const safe = /^(?:'|[\s]*[=+\-@\t\r])/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function parseCsv(text: string, columns: readonly string[], optionalColumns: readonly string[] = []): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];

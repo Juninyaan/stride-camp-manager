@@ -1,21 +1,29 @@
 "use client";
 
-import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Printer, Plus, Trash2 } from "lucide-react";
+import { Suspense, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Printer, Plus, Trash2, Users, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
+import { SessionImport } from "@/components/session-import";
 import {
   defaultSessionWeekdays,
   clearSessionStaffing,
   formatDate,
   formatLongDate,
+  avatarFor,
+  fullName,
+  initialsOf,
+  isAssignedToCampOnDate,
   insertScheduleSessions,
   localDate,
+  saveAttendanceFor,
   saveSessionStaffing,
   sortSessions,
   toIso,
   validateSession,
+  type AttendanceRecord,
+  type AttendanceStatus,
   type CampSession,
   type SessionTrainer,
 } from "@/lib/camp-model";
@@ -34,22 +42,32 @@ type LeaveDraft = TrainerLeavePeriod & { key: string };
 type EventDraft = MonthlyOneOffEvent & { key: string; allActiveTrainers: boolean };
 type CampCrewDraft = { leaderId: string; helperIds: string[] };
 type CalendarSessionDraft = { id?: string; campId: string; title: string; date: string; startTime: string; endTime: string };
-type ScheduleView = "calendar" | "roster";
 
 const weekdays = [
   { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" },
   { value: 4, label: "Thu" }, { value: 5, label: "Fri" }, { value: 6, label: "Sat" },
   { value: 0, label: "Sun" },
 ];
+const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
+  { value: "present", label: "Present" },
+  { value: "absent", label: "Absent" },
+  { value: "excused", label: "Excused" },
+];
 
-export default function MonthlySchedulePage() {
+function MonthlyScheduleContent() {
   const { data, loading, error: loadError, client } = useCampWorkspace();
+  const searchParams = useSearchParams();
   const today = localDate();
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [campFilter, setCampFilter] = useState("");
-  const [view, setView] = useState<ScheduleView>("calendar");
+  const [campFilter, setCampFilter] = useState(searchParams.get("camp") ?? "");
   const [sessionsOverride, setSessionsOverride] = useState<CampSession[] | null>(null);
   const [staffOverride, setStaffOverride] = useState<SessionTrainer[] | null>(null);
+  const [attendanceOverride, setAttendanceOverride] = useState<AttendanceRecord[] | null>(null);
+  const [attendanceSessionId, setAttendanceSessionId] = useState("");
+  const [attendanceDraft, setAttendanceDraft] = useState<Record<string, AttendanceStatus>>({});
+  const [attendanceVisitorIds, setAttendanceVisitorIds] = useState<string[]>([]);
+  const [attendanceBusy, setAttendanceBusy] = useState(false);
+  const [attendanceError, setAttendanceError] = useState("");
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [plannerBusy, setPlannerBusy] = useState(false);
   const [plannerError, setPlannerError] = useState("");
@@ -69,9 +87,11 @@ export default function MonthlySchedulePage() {
   const [sessionBusy, setSessionBusy] = useState(false);
   const [draggedSessionId, setDraggedSessionId] = useState("");
   const [dropTargetDate, setDropTargetDate] = useState("");
+  const [expandedDate, setExpandedDate] = useState("");
 
   const sessions = sessionsOverride ?? data.sessions;
   const assignments = staffOverride ?? data.sessionTrainers;
+  const attendance = attendanceOverride ?? data.attendance;
   const campById = useMemo(() => new Map(data.camps.map((camp) => [camp.id, camp])), [data.camps]);
   const trainerById = useMemo(() => new Map(data.trainers.map((trainer) => [trainer.id, trainer])), [data.trainers]);
   const activeTrainers = data.trainers.filter((trainer) => trainer.active);
@@ -81,14 +101,13 @@ export default function MonthlySchedulePage() {
   const visibleSessions = sortSessions(sessions.filter((session) =>
     session.date.startsWith(`${month}-`) && (!campFilter || session.campId === campFilter),
   ));
+  const importCamp = campFilter ? campById.get(campFilter) : undefined;
   const sessionsByDate = new Map<string, CampSession[]>();
   visibleSessions.forEach((session) => sessionsByDate.set(session.date, [...(sessionsByDate.get(session.date) ?? []), session]));
   const calendarCells: (string | null)[] = [
     ...Array((new Date(`${days[0]}T12:00:00`).getDay() + 6) % 7).fill(null),
     ...days,
   ];
-  const groups = new Map<string, CampSession[]>();
-  visibleSessions.forEach((session) => groups.set(session.campId, [...(groups.get(session.campId) ?? []), session]));
 
   function crewFor(sessionId: string) {
     const crew = assignments.filter((assignment) => assignment.sessionId === sessionId);
@@ -102,6 +121,90 @@ export default function MonthlySchedulePage() {
   function trainerNames(sessionId: string) {
     const crew = crewFor(sessionId);
     return { leader: crew.leader?.name ?? "Unassigned", helpers: crew.helpers.join(", ") || "—" };
+  }
+
+  function attendanceRosterFor(target: CampSession) {
+    const recorded = new Set(attendance.filter((record) => record.sessionId === target.id).map((record) => record.participantId));
+    return data.participants
+      .filter((participant) => recorded.has(participant.id) ||
+        (!participant.archivedAt && isAssignedToCampOnDate(
+          participant.id, target.campId, target.date, data.registrations, data.transfers,
+        )))
+      .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  }
+
+  function openAttendance(target: CampSession) {
+    if (target.status === "cancelled") return;
+    const records = attendance.filter((record) => record.sessionId === target.id);
+    const draft: Record<string, AttendanceStatus> = {};
+    records.forEach((record) => { draft[record.participantId] = record.status; });
+    const assignedIds = new Set(attendanceRosterFor(target).map((participant) => participant.id));
+    setAttendanceDraft(draft);
+    setAttendanceVisitorIds(records.map((record) => record.participantId).filter((id) => !assignedIds.has(id)));
+    setAttendanceError("");
+    setAttendanceSessionId(target.id);
+  }
+
+  function setAttendanceStatus(participantId: string, status: AttendanceStatus) {
+    setAttendanceDraft((current) => {
+      const next = { ...current };
+      if (next[participantId] === status) delete next[participantId];
+      else next[participantId] = status;
+      return next;
+    });
+  }
+
+  async function saveCalendarAttendance() {
+    const target = sessions.find((session) => session.id === attendanceSessionId);
+    if (!target || attendanceBusy) return;
+    if (target.status === "cancelled") {
+      setAttendanceError("Attendance cannot be saved for a cancelled session.");
+      return;
+    }
+
+    const entries = Object.entries(attendanceDraft) as [string, AttendanceStatus][];
+    const markedIds = new Set(entries.map(([participantId]) => participantId));
+    const clearedIds = attendance
+      .filter((record) => record.sessionId === target.id && !markedIds.has(record.participantId))
+      .map((record) => record.participantId);
+
+    setAttendanceBusy(true);
+    setAttendanceError("");
+    try {
+      const failure = await saveAttendanceFor(client, target.id, entries, clearedIds);
+      if (failure) {
+        setAttendanceError(`Could not save attendance: ${failure}`);
+        return;
+      }
+
+      setAttendanceOverride([
+        ...attendance.filter((record) => record.sessionId !== target.id),
+        ...entries.map(([participantId, status]) => ({ sessionId: target.id, participantId, status })),
+      ]);
+      if (client) {
+        const { error } = await client.from("sessions").update({ status: "completed" }).eq("id", target.id);
+        if (error) {
+          setAttendanceError(`Attendance was saved, but the session could not be marked completed: ${error.message}`);
+          return;
+        }
+      }
+
+      setSessionsOverride(sortSessions(sessions.map((session) =>
+        session.id === target.id ? { ...session, status: "completed" } : session,
+      )));
+      setNotice(`Saved attendance for “${target.title}”.`);
+      setAttendanceSessionId("");
+    } catch (problem) {
+      setAttendanceError(`Could not save attendance: ${problem instanceof Error ? problem.message : "Unknown error"}`);
+    } finally {
+      setAttendanceBusy(false);
+    }
+  }
+
+  function closeAttendance() {
+    if (attendanceBusy) return;
+    setAttendanceSessionId("");
+    setAttendanceError("");
   }
 
   function moveMonth(amount: number) {
@@ -322,7 +425,7 @@ export default function MonthlySchedulePage() {
 
   function openSessionEditor(date: string, session?: CampSession) {
     const eligibleCamps = data.camps.filter((camp) => !camp.archivedAt && camp.startDate <= date && camp.endDate >= date);
-    const camp = session ? campById.get(session.campId) : eligibleCamps[0];
+    const camp = session ? campById.get(session.campId) : eligibleCamps.find((item) => item.id === campFilter) ?? eligibleCamps[0];
     if (!camp) {
       setActionError("There is no camp running on this date. Add or adjust a camp before creating a session.");
       return;
@@ -505,7 +608,7 @@ export default function MonthlySchedulePage() {
       setSessionError("This session is no longer available. Reload the calendar and try again.");
       return;
     }
-    if (data.attendance.some((record) => record.sessionId === target.id)) {
+    if (attendance.some((record) => record.sessionId === target.id)) {
       setSessionError("This session has attendance history and cannot be deleted. Cancel it instead to preserve the records.");
       return;
     }
@@ -571,7 +674,7 @@ export default function MonthlySchedulePage() {
       setActionError(`${trainerName} is already assigned to ${trainerConflict.title} at the new time.`);
       return;
     }
-    if (data.attendance.some((record) => record.sessionId === session.id) &&
+    if (attendance.some((record) => record.sessionId === session.id) &&
       !window.confirm(`“${session.title}” already has attendance recorded. Move it to ${formatLongDate(date)} anyway?`)) return;
 
     setActionError("");
@@ -598,16 +701,25 @@ export default function MonthlySchedulePage() {
     }
   }
 
+  const attendanceSession = sessions.find((session) => session.id === attendanceSessionId);
+  const attendanceRoster = attendanceSession
+    ? [...new Map([
+      ...attendanceRosterFor(attendanceSession),
+      ...data.participants.filter((participant) => attendanceVisitorIds.includes(participant.id)),
+    ].map((participant) => [participant.id, participant])).values()]
+    : [];
+  const attendanceDraftCount = (status: AttendanceStatus) =>
+    Object.values(attendanceDraft).filter((value) => value === status).length;
+
   return (
     <AppShell active="calendar" breadcrumb="Calendar" campCount={data.camps.length} athleteCount={data.participants.length}>
       <div className="dashboard-content module-page monthly-schedule-page">
         <ModuleHeading
           eyebrow="PROGRAMS"
-          title="Monthly trainer calendar"
-          description="Navigate month by month, bulk-create sessions across camps, and review trainer assignments."
+          title="Calendar"
+          description="Manage every camp session from one calendar: add sessions, assign trainers, and record attendance."
           actions={(
             <div className="schedule-header-actions monthly-header-actions">
-              <Link className="secondary-button" href="/schedule"><ArrowLeft size={15} />Schedule agenda</Link>
               <button className="secondary-button" disabled={loading || plannerBusy} onClick={openPlanner} type="button"><CalendarDays size={15} />Bulk add month sessions</button>
               <button className="primary-button" onClick={() => window.print()} type="button"><Printer size={15} />Print</button>
             </div>
@@ -628,10 +740,6 @@ export default function MonthlySchedulePage() {
             <label className="monthly-month-picker"><span>Go to month</span><input aria-label="Go to month" onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} type="month" value={month} /></label>
             <button className="secondary-button monthly-today-button" disabled={month === today.slice(0, 7)} onClick={() => setMonth(today.slice(0, 7))} type="button">This month</button>
           </div>
-          <div className="monthly-view-controls" role="group" aria-label="Schedule view">
-            <button aria-pressed={view === "calendar"} className={view === "calendar" ? "chip chip-active" : "chip"} onClick={() => setView("calendar")} type="button">Calendar</button>
-            <button aria-pressed={view === "roster"} className={view === "roster" ? "chip chip-active" : "chip"} onClick={() => setView("roster")} type="button">Trainer roster</button>
-          </div>
           <label className="filter-select monthly-camp-filter"><span>Camp</span>
             <select onChange={(event) => setCampFilter(event.target.value)} value={campFilter}>
               <option value="">All camps</option>
@@ -640,51 +748,65 @@ export default function MonthlySchedulePage() {
           </label>
         </section>
 
-        {view === "calendar" ? (
-          <section aria-label={`${monthLabel(month)} calendar`} className="panel monthly-calendar-panel">
-            <div className="monthly-calendar-weekdays">
-              {weekdays.map((day) => <div key={day.value}>{day.label}</div>)}
+        {importCamp && !importCamp.archivedAt && (
+          <section className="panel monthly-import-panel">
+            <div className="report-panel-heading">
+              <div><h2>Import sessions</h2><p>Import a CSV for {importCamp.name} while viewing its calendar.</p></div>
             </div>
-            <div className="monthly-calendar-grid">
-              {calendarCells.map((date, index) => date ? (
-                <article
-                  aria-label={formatLongDate(date)}
-                  className={`monthly-calendar-day${date === today ? " monthly-calendar-today" : ""}${dropTargetDate === date ? " monthly-calendar-drop-target" : ""}`}
-                  key={date}
-                  onDragOver={(event) => {
-                    if (!draggedSessionId) return;
-                    event.preventDefault();
-                    setDropTargetDate(date);
-                  }}
-                  onDragLeave={(event) => {
-                    if (event.currentTarget === event.target) setDropTargetDate("");
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const sessionId = event.dataTransfer.getData("text/plain") || draggedSessionId;
-                    const movingSession = sessions.find((session) => session.id === sessionId);
-                    if (movingSession) void moveCalendarSession(movingSession, date);
-                    setDraggedSessionId("");
-                    setDropTargetDate("");
-                  }}
-                >
-                  <header>
-                    <span>{Number(date.slice(-2))}</span>
-                    <div className="monthly-day-header-actions">
-                      {sessionsByDate.has(date) && <small>{sessionsByDate.get(date)?.length} session{sessionsByDate.get(date)?.length === 1 ? "" : "s"}</small>}
-                      <button aria-label={`Add session on ${formatLongDate(date)}`} className="monthly-add-session" onClick={() => openSessionEditor(date)} type="button"><Plus size={12} />Add</button>
-                    </div>
-                  </header>
-                  <div className="monthly-day-sessions">
-                    {(sessionsByDate.get(date) ?? []).map((session) => {
-                      const camp = campById.get(session.campId);
-                      const crew = trainerNames(session.id);
-                      return (
+            <SessionImport
+              camp={importCamp}
+              client={client}
+              onImported={(items) => setSessionsOverride(sortSessions([...sessions, ...items]))}
+              sessions={sessions.filter((session) => session.campId === importCamp.id)}
+            />
+          </section>
+        )}
+
+        <section aria-label={`${monthLabel(month)} calendar`} className="panel monthly-calendar-panel">
+          <div className="monthly-calendar-weekdays">
+            {weekdays.map((day) => <div key={day.value}>{day.label}</div>)}
+          </div>
+          <div className="monthly-calendar-grid">
+            {calendarCells.map((date, index) => date ? (
+              <article
+                aria-label={formatLongDate(date)}
+                className={`monthly-calendar-day${date === today ? " monthly-calendar-today" : ""}${dropTargetDate === date ? " monthly-calendar-drop-target" : ""}`}
+                key={date}
+                onDragOver={(event) => {
+                  if (!draggedSessionId) return;
+                  event.preventDefault();
+                  setDropTargetDate(date);
+                }}
+                onDragLeave={(event) => {
+                  if (event.currentTarget === event.target) setDropTargetDate("");
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const sessionId = event.dataTransfer.getData("text/plain") || draggedSessionId;
+                  const movingSession = sessions.find((session) => session.id === sessionId);
+                  if (movingSession) void moveCalendarSession(movingSession, date);
+                  setDraggedSessionId("");
+                  setDropTargetDate("");
+                }}
+              >
+                <header>
+                  <span>{Number(date.slice(-2))}</span>
+                  <div className="monthly-day-header-actions">
+                    {sessionsByDate.has(date) && <small>{sessionsByDate.get(date)?.length} session{sessionsByDate.get(date)?.length === 1 ? "" : "s"}</small>}
+                    <button aria-label={`Add session on ${formatLongDate(date)}`} className="monthly-add-session" onClick={() => openSessionEditor(date)} type="button"><Plus size={12} />Add</button>
+                  </div>
+                </header>
+                <div className="monthly-day-sessions">
+                  {(sessionsByDate.get(date) ?? []).slice(0, expandedDate === date ? Number.MAX_SAFE_INTEGER : 2).map((session) => {
+                    const camp = campById.get(session.campId);
+                    const crew = trainerNames(session.id);
+                    const marked = attendance.filter((record) => record.sessionId === session.id).length;
+                    return (
+                      <div className="monthly-calendar-session" key={session.id}>
                         <button
-                          aria-label={`${session.status === "completed" ? "Completed" : session.status === "cancelled" ? "Cancelled" : "Edit"} ${session.title} on ${formatLongDate(session.date)}`}
-                          className={`monthly-session-card${session.status === "cancelled" ? " monthly-session-cancelled" : session.status === "completed" ? " monthly-session-completed" : ""}`}
+                          aria-label={`Edit or assign trainers for ${session.title} on ${formatLongDate(session.date)}`}
+                          className={`monthly-session-card${session.status === "cancelled" ? " monthly-session-cancelled" : session.status === "completed" ? " monthly-session-completed" : ""}${draggedSessionId === session.id ? " monthly-session-dragging" : ""}`}
                           draggable={session.status !== "completed"}
-                          key={session.id}
                           onClick={() => openSessionEditor(session.date, session)}
                           onDragEnd={() => { setDraggedSessionId(""); setDropTargetDate(""); }}
                           onDragStart={(event) => {
@@ -696,40 +818,35 @@ export default function MonthlySchedulePage() {
                         >
                           <strong>{session.title}</strong>
                           {session.status !== "scheduled" && <span>{session.status === "completed" ? "Completed" : "Cancelled"}</span>}
-                          <span>{camp?.location ?? camp?.name ?? "Camp"} · {session.startTime}</span>
+                          <span>{camp?.name ?? camp?.location ?? "Camp"} · {session.startTime}</span>
                           <span><b>L</b> {crew.leader}</span>
                           <span><b>H</b> {crew.helpers}</span>
-                          <span className="monthly-session-hint">Edit · drag to move</span>
+                          <span className="monthly-session-hint">Click to edit crew · drag to move</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                </article>
-              ) : <div aria-hidden="true" className="monthly-calendar-empty" key={`empty-${index}`} />)}
-            </div>
-            {!visibleSessions.length && <div className="monthly-empty-hint">{loading ? "Loading schedule…" : "No sessions in this month yet. Use Bulk add month sessions to schedule every selected camp."}</div>}
-          </section>
-        ) : (
-          <section aria-label="Trainer roster" className="monthly-roster-list">
-            {visibleSessions.length ? [...groups.entries()].map(([campId, items]) => {
-              const camp = campById.get(campId);
-              return (
-                <section className="panel monthly-roster-panel" key={campId}>
-                  <header><div><h2>{camp?.location ?? "Camp"}</h2><p>{camp?.name ?? "Camp"} · {monthLabel(month)}</p></div></header>
-                  <div className="table-scroll">
-                    <table className="monthly-roster-table">
-                      <thead><tr><th>Date</th><th>Session</th><th>Leader</th><th>Helper(s)</th><th>Actions</th></tr></thead>
-                      <tbody>{items.map((session) => {
-                        const crew = trainerNames(session.id);
-                        return <tr key={session.id}><td>{formatDate(session.date)}</td><td>{session.title} · {session.startTime}–{session.endTime}</td><td>{crew.leader}</td><td>{crew.helpers}</td><td><button className="text-button monthly-edit-session" onClick={() => openSessionEditor(session.date, session)} type="button">Edit crew</button></td></tr>;
-                      })}</tbody>
-                    </table>
-                  </div>
-                </section>
-              );
-            }) : <section className="panel monthly-empty-hint">{loading ? "Loading roster…" : "No sessions in this month yet."}</section>}
-          </section>
-        )}
+                        {session.status !== "cancelled" && (
+                          <button
+                            aria-label={`${marked ? "Update" : "Take"} attendance for ${session.title}`}
+                            className="monthly-session-attendance"
+                            onClick={() => openAttendance(session)}
+                            type="button"
+                          >
+                            <Check size={11} />{marked ? "Attendance" : "Mark attendance"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {(sessionsByDate.get(date)?.length ?? 0) > 2 && (
+                    <button className="monthly-show-more" onClick={() => setExpandedDate(expandedDate === date ? "" : date)} type="button">
+                      {expandedDate === date ? "Show fewer" : `+${(sessionsByDate.get(date)?.length ?? 0) - 2} more`}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ) : <div aria-hidden="true" className="monthly-calendar-empty" key={`empty-${index}`} />)}
+          </div>
+          {!visibleSessions.length && <div className="monthly-empty-hint">{loading ? "Loading schedule…" : "No sessions in this month yet. Use Add on a date for one session or Bulk add month sessions to schedule a recurring set."}</div>}
+        </section>
 
         <footer className="dashboard-footer"><span>{visibleSessions.length} scheduled session{visibleSessions.length === 1 ? "" : "s"} · L = leader · H = helper</span><span>{data.trainers.filter((trainer) => trainer.active).length} active trainers</span></footer>
       </div>
@@ -1021,6 +1138,71 @@ export default function MonthlySchedulePage() {
           </section>
         </div>
       )}
+
+      {attendanceSession && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeAttendance();
+        }}>
+          <section aria-labelledby="calendar-attendance-title" aria-modal="true" className="camp-modal attendance-modal monthly-attendance-modal" role="dialog">
+            <div className="modal-heading">
+              <div><span className="modal-icon"><Check size={18} /></span><h2 id="calendar-attendance-title">Take attendance</h2><p>{attendanceSession.title} · {formatLongDate(attendanceSession.date)} · {campById.get(attendanceSession.campId)?.name}</p></div>
+              <button aria-label="Close dialog" className="icon-button" disabled={attendanceBusy} onClick={closeAttendance} type="button"><X size={19} /></button>
+            </div>
+            <label className="attendance-visitor-select">Add visiting client
+              <select disabled={attendanceBusy} onChange={(event) => {
+                const participantId = event.target.value;
+                if (participantId) setAttendanceVisitorIds((current) => [...new Set([...current, participantId])]);
+              }} value="">
+                <option value="">Choose a client from another camp</option>
+                {data.participants.filter((participant) => !participant.archivedAt && !attendanceRoster.some((item) => item.id === participant.id))
+                  .sort((a, b) => fullName(a).localeCompare(fullName(b)))
+                  .map((participant) => <option key={participant.id} value={participant.id}>{fullName(participant)}</option>)}
+              </select>
+              <span className="field-hint">Visitors are recorded for this session only; their primary camp is unchanged.</span>
+            </label>
+            {attendanceRoster.length === 0 ? (
+              <div className="empty-state"><Users size={18} />No clients on this roster. Add a visiting client above.</div>
+            ) : (
+              <>
+                <div className="attendance-tools attendance-tools-wide">
+                  <span className="attendance-counts">{attendanceDraftCount("present")} present · {attendanceDraftCount("absent")} absent · {attendanceDraftCount("excused")} excused · {attendanceRoster.length - Object.keys(attendanceDraft).length} not marked</span>
+                  <span className="attendance-tools-actions">
+                    <button className="text-link" disabled={attendanceBusy} onClick={() => setAttendanceDraft(Object.fromEntries(attendanceRoster.map((participant) => [participant.id, "present" as AttendanceStatus])))} type="button">Mark all present</button>
+                    <button className="text-link" disabled={attendanceBusy} onClick={() => setAttendanceDraft({})} type="button">Clear all</button>
+                  </span>
+                </div>
+                <div className="attendance-list">
+                  {attendanceRoster.map((participant) => (
+                    <div className="attendance-row" key={participant.id}>
+                      <div className="athlete-cell"><span className={`athlete-avatar ${avatarFor(fullName(participant))}`}>{initialsOf(participant)}</span><strong>{fullName(participant)}</strong></div>
+                      <div className="segmented" role="group" aria-label={`Attendance for ${fullName(participant)}`}>
+                        {attendanceOptions.map((option) => (
+                          <button aria-pressed={attendanceDraft[participant.id] === option.value} className={`segment segment-${option.value} ${attendanceDraft[participant.id] === option.value ? "segment-active" : ""}`} disabled={attendanceBusy} key={option.value} onClick={() => setAttendanceStatus(participant.id, option.value)} type="button">{option.label}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {attendanceError && <p className="camp-alert" role="alert">{attendanceError}</p>}
+            <div className="modal-actions attendance-actions">
+              <span className="field-hint">Saving marks this session complete. Existing marks can still be updated.</span>
+              <span className="modal-actions-spacer" />
+              <button className="secondary-button" disabled={attendanceBusy} onClick={closeAttendance} type="button">Cancel</button>
+              <button className="primary-button" disabled={attendanceBusy || attendanceRoster.length === 0} onClick={() => void saveCalendarAttendance()} type="button">{attendanceBusy ? "Saving…" : "Save attendance"}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </AppShell>
+  );
+}
+
+export default function MonthlySchedulePage() {
+  return (
+    <Suspense fallback={null}>
+      <MonthlyScheduleContent />
+    </Suspense>
   );
 }

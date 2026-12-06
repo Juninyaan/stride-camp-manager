@@ -1,11 +1,34 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity, BarChart3, CreditCard, Users } from "lucide-react";
+import Link from "next/link";
+import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, CalendarCheck, CreditCard, Users } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
-import { addDays, formatMoney, localDate, withExpiry } from "@/lib/camp-model";
+import { addDays, formatDateYear, formatMoney, fullName, localDate, withExpiry, type VitalRecord } from "@/lib/camp-model";
+import { hasMeasurementInMonth, monthlyAttendanceStats, monthlyMeasurementComparison } from "@/lib/report-analytics";
 import { useCampWorkspace } from "@/lib/use-camp-workspace";
+
+type ProgressMetric = {
+  key: string;
+  label: string;
+  unit: string;
+  value: (record: VitalRecord) => number | null;
+};
+
+const progressMetrics: ProgressMetric[] = [
+  { key: "weight", label: "Weight", unit: " kg", value: (record) => record.weightKg },
+  { key: "bmi", label: "BMI", unit: "", value: (record) => record.bmi },
+  { key: "bodyFat", label: "Body fat", unit: "%", value: (record) => record.bodyFatPct },
+  { key: "waist", label: "Waist", unit: " cm", value: (record) => record.waistCm },
+  { key: "hip", label: "Hip", unit: " cm", value: (record) => record.hipCm },
+  { key: "chest", label: "Chest", unit: " cm", value: (record) => record.chestCm },
+  { key: "arm", label: "Arm", unit: " cm", value: (record) => record.armCm },
+  { key: "thigh", label: "Thigh", unit: " cm", value: (record) => record.thighCm },
+  { key: "heartRate", label: "Resting heart rate", unit: " bpm", value: (record) => record.restingHeartRate },
+  { key: "systolic", label: "Systolic pressure", unit: " mmHg", value: (record) => record.systolic },
+  { key: "diastolic", label: "Diastolic pressure", unit: " mmHg", value: (record) => record.diastolic },
+];
 
 function monthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -19,24 +42,60 @@ export default function ReportsPage() {
   const { data, loading, error } = useCampWorkspace();
   const today = localDate();
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
+  const [selectedMetricKey, setSelectedMetricKey] = useState("weight");
+  const [progressDirection, setProgressDirection] = useState<"decrease" | "increase">("decrease");
   const [year, month] = selectedMonth.split("-").map(Number);
-  const monthStart = `${selectedMonth}-01`;
-  const monthEnd = localDate(new Date(year, month, 0));
   const monthRegistrations = data.registrations.map((registration) => withExpiry(registration, today));
   const campById = new Map(data.camps.map((camp) => [camp.id, camp]));
   const sessionsById = new Map(data.sessions.map((session) => [session.id, session]));
-  const activeParticipantIds = new Set(data.participants.filter((participant) => !participant.archivedAt).map((participant) => participant.id));
+  const nonArchivedParticipantIds = new Set(data.participants.filter((participant) => !participant.archivedAt).map((participant) => participant.id));
+  const reportParticipants = data.participants.filter((participant) => !participant.archivedAt);
   const activeRegistrations = monthRegistrations.filter((registration) =>
     registration.status === "registered" && registration.membershipStatus === "active" &&
-    activeParticipantIds.has(registration.participantId) && (campById.get(registration.campId)?.endDate ?? "") >= today,
+    nonArchivedParticipantIds.has(registration.participantId) && (campById.get(registration.campId)?.endDate ?? "") >= today,
   );
   const activeClientIds = new Set(activeRegistrations.map((registration) => registration.participantId));
-  const monthlyAttendance = data.attendance.filter((record) => {
-    const session = sessionsById.get(record.sessionId);
-    return session && session.status !== "cancelled" && session.date >= monthStart && session.date <= monthEnd;
-  });
-  const presentCount = monthlyAttendance.filter((record) => record.status === "present").length;
-  const attendanceRate = monthlyAttendance.length ? Math.round((presentCount / monthlyAttendance.length) * 100) : null;
+  const allMonthlyAttendance = monthlyAttendanceStats(selectedMonth, data.sessions, data.attendance);
+  const monthlyAttendance = allMonthlyAttendance
+    .filter((stat) => nonArchivedParticipantIds.has(stat.participantId));
+  const markedCount = allMonthlyAttendance.reduce((sum, stat) => sum + stat.marked, 0);
+  const presentCount = allMonthlyAttendance.reduce((sum, stat) => sum + stat.present, 0);
+  const attendanceRate = markedCount ? Math.round((presentCount / markedCount) * 100) : null;
+  const attendanceLeaders = monthlyAttendance
+    .map((stat) => ({ ...stat, participant: data.participants.find((item) => item.id === stat.participantId) }))
+    .filter((stat) => stat.participant)
+    .sort((a, b) => b.rate - a.rate || b.marked - a.marked || fullName(a.participant!).localeCompare(fullName(b.participant!)))
+    .slice(0, 5);
+  const selectedMetric = progressMetrics.find((metric) => metric.key === selectedMetricKey) ?? progressMetrics[0];
+  const progressRows = reportParticipants
+    .map((participant) => ({
+      participant,
+      ...monthlyMeasurementComparison(data.vitals, participant.id, selectedMonth, selectedMetric.value),
+    }))
+    .filter((row) => row.currentRecord && row.baselineRecord && row.change !== null &&
+      (progressDirection === "decrease" ? row.change < 0 : row.change > 0))
+    .sort((a, b) => progressDirection === "decrease" ? a.change! - b.change! : b.change! - a.change!)
+    .slice(0, 5);
+  const measuredThisMonth = reportParticipants.filter((participant) =>
+    hasMeasurementInMonth(data.vitals, participant.id, selectedMonth),
+  );
+  const measuredParticipantIds = new Set(measuredThisMonth.map((participant) => participant.id));
+  const lastMeasurementByParticipant = new Map<string, VitalRecord>();
+  data.vitals
+    .slice()
+    .sort((a, b) => b.recordedOn.localeCompare(a.recordedOn))
+    .forEach((record) => {
+      if (!lastMeasurementByParticipant.has(record.participantId)) lastMeasurementByParticipant.set(record.participantId, record);
+    });
+  const missingMeasurements = reportParticipants
+    .filter((participant) => !measuredParticipantIds.has(participant.id))
+    .sort((a, b) =>
+      (lastMeasurementByParticipant.get(a.id)?.recordedOn ?? "").localeCompare(lastMeasurementByParticipant.get(b.id)?.recordedOn ?? "") ||
+      fullName(a).localeCompare(fullName(b)),
+    );
+  const measurementCoverage = reportParticipants.length
+    ? Math.round((measuredThisMonth.length / reportParticipants.length) * 100)
+    : null;
   const periodPayments = data.monthlyPayments.filter((payment) => payment.billingMonth.startsWith(selectedMonth));
   const paidThisMonth = data.monthlyPayments.filter((payment) =>
     payment.status === "paid" && payment.paidAt.startsWith(selectedMonth),
@@ -72,12 +131,12 @@ export default function ReportsPage() {
   });
 
   return (
-    <AppShell active="reports" breadcrumb="Reports" campCount={data.camps.filter((camp) => !camp.archivedAt).length} athleteCount={activeParticipantIds.size}>
+    <AppShell active="reports" breadcrumb="Reports" campCount={data.camps.filter((camp) => !camp.archivedAt).length} athleteCount={nonArchivedParticipantIds.size}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"
           title="Reports"
-          description="A quick view of membership, attendance, payments, camp capacity, and upcoming trainer coverage."
+          description="See attendance leaders, measurement changes, monthly check-ins, payments, and camp operations."
           actions={(
             <label className="filter-select report-month-select">
               <span>Report month</span>
@@ -97,7 +156,12 @@ export default function ReportsPage() {
           <article className="stat-card">
             <div className="stat-top"><span>Attendance</span><span className="stat-icon stat-icon-lavender"><Activity size={17} /></span></div>
             <div className="stat-value">{attendanceRate === null ? "—" : `${attendanceRate}%`}</div>
-            <p className="stat-foot">{presentCount} present of {monthlyAttendance.length} marks</p>
+            <p className="stat-foot">{presentCount} present of {markedCount} recorded marks</p>
+          </article>
+          <article className="stat-card">
+            <div className="stat-top"><span>Measurement check-ins</span><span className="stat-icon stat-icon-mint"><CalendarCheck size={17} /></span></div>
+            <div className="stat-value">{measuredThisMonth.length}/{reportParticipants.length}</div>
+            <p className="stat-foot">{measurementCoverage === null ? "No clients to track" : `${measurementCoverage}% recorded · ${missingMeasurements.length} need follow-up`}</p>
           </article>
           <article className="stat-card">
             <div className="stat-top"><span>Collected</span><span className="stat-icon stat-icon-yellow"><CreditCard size={17} /></span></div>
@@ -105,6 +169,104 @@ export default function ReportsPage() {
             <p className="stat-foot">{paidThisMonth.length} payments recorded in {monthLabel(selectedMonth)}</p>
           </article>
         </section>
+
+        <div className="report-grid">
+          <section className="panel report-panel">
+            <div className="report-panel-heading">
+              <div><h2>Attendance leaders</h2><p>Highest attendance among clients with recorded marks in {monthLabel(selectedMonth)}.</p></div>
+              <Activity size={18} />
+            </div>
+            {attendanceLeaders.length ? (
+              <ol className="report-rank-list">
+                {attendanceLeaders.map((stat, index) => (
+                  <li className="report-rank-row" key={stat.participantId}>
+                    <span className="report-rank-number">{String(index + 1).padStart(2, "0")}</span>
+                    <div className="report-rank-copy">
+                      <Link href={`/participants?id=${stat.participantId}`}>{fullName(stat.participant!)}</Link>
+                      <small>{stat.present} present of {stat.marked} recorded marks</small>
+                    </div>
+                    <strong>{stat.rate}%</strong>
+                    <span aria-label={`${stat.rate}% attendance`} className="report-rank-track"><span style={{ width: `${stat.rate}%` }} /></span>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="empty-state">No attendance marks recorded for clients in {monthLabel(selectedMonth)}.</p>}
+          </section>
+
+          <section className="panel report-panel">
+            <div className="report-panel-heading">
+              <div><h2>Measurement progress</h2><p>Compare the latest reading this month with the latest earlier reading.</p></div>
+              <BarChart3 size={18} />
+            </div>
+            <div className="report-progress-controls">
+              <label className="report-control-select"><span>Measurement</span>
+                <select aria-label="Progress measurement" onChange={(event) => setSelectedMetricKey(event.target.value)} value={selectedMetric.key}>
+                  {progressMetrics.map((metric) => <option key={metric.key} value={metric.key}>{metric.label}</option>)}
+                </select>
+              </label>
+              <label className="report-control-select"><span>Show largest</span>
+                <select aria-label="Progress direction" onChange={(event) => setProgressDirection(event.target.value as "decrease" | "increase")} value={progressDirection}>
+                  <option value="decrease">Decrease</option>
+                  <option value="increase">Increase</option>
+                </select>
+              </label>
+            </div>
+            {progressRows.length ? (
+              <ol className="report-progress-list">
+                {progressRows.map((row, index) => {
+                  const change = row.change!;
+                  const changeLabel = `${change > 0 ? "+" : ""}${change.toFixed(1)}${selectedMetric.unit}`;
+                  const ChangeIcon = change < 0 ? ArrowDownRight : ArrowUpRight;
+                  return (
+                    <li key={row.participant.id}>
+                      <span className="report-rank-number">{String(index + 1).padStart(2, "0")}</span>
+                      <div className="report-progress-copy">
+                        <Link href={`/participants?id=${row.participant.id}`}>{fullName(row.participant)}</Link>
+                        <small>{row.baselineValue?.toFixed(1)}{selectedMetric.unit} → {row.currentValue?.toFixed(1)}{selectedMetric.unit} · since {formatDateYear(row.baselineRecord!.recordedOn)}</small>
+                      </div>
+                      <strong className={`report-progress-change ${change < 0 ? "is-decrease" : change > 0 ? "is-increase" : ""}`}>
+                        <ChangeIcon size={15} />{changeLabel}
+                      </strong>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : <p className="empty-state">No {selectedMetric.label.toLowerCase()} {progressDirection}s recorded for {monthLabel(selectedMonth)}. A reading before and during the selected month is needed.</p>}
+            <p className="report-direction-note">Change is informational, not a health score. Choose the measurement and direction that match the goal you want to monitor.</p>
+          </section>
+        </div>
+
+        <div className="report-grid">
+          <section className="panel report-panel report-panel-wide">
+            <div className="report-panel-heading">
+              <div><h2>Monthly measurement check-ins</h2><p>Clients without any recorded measurement in {monthLabel(selectedMonth)}. One measured value is enough; no specific fields are assumed mandatory.</p></div>
+              <CalendarCheck size={18} />
+            </div>
+            {missingMeasurements.length ? (
+              <div className="report-missing-list">
+                {missingMeasurements.map((participant) => {
+                  const registration = monthRegistrations.find((item) => item.participantId === participant.id && item.isPrimary);
+                  const campName = registration ? campById.get(registration.campId)?.name : "";
+                  const lastMeasurement = lastMeasurementByParticipant.get(participant.id);
+                  return (
+                    <div className="report-missing-row" key={participant.id}>
+                      <div className="report-missing-client">
+                        <Link href={`/participants?id=${participant.id}`}>{fullName(participant)}</Link>
+                        <small>{campName || "No primary camp"}</small>
+                      </div>
+                      <span className={lastMeasurement ? "" : "report-never-measured"}>
+                        {lastMeasurement ? `Last recorded ${formatDateYear(lastMeasurement.recordedOn)}` : "No measurements on file"}
+                      </span>
+                      <Link className="report-follow-up-link" href={`/participants?id=${participant.id}`}>Open profile <span aria-hidden="true">→</span></Link>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : reportParticipants.length ? (
+              <p className="empty-state">Every non-archived client has a measurement record in {monthLabel(selectedMonth)}.</p>
+            ) : <p className="empty-state">No non-archived clients to check.</p>}
+          </section>
+        </div>
 
         <div className="report-grid">
           <section className="panel report-panel">
