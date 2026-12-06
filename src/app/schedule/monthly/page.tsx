@@ -3,6 +3,7 @@
 import { Suspense, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Printer, Plus, Trash2, Users, X } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { SessionImport } from "@/components/session-import";
@@ -770,11 +771,15 @@ function MonthlyScheduleContent() {
       const present = cells.filter((cell) => cell.status === "present").length;
       const absent = cells.filter((cell) => cell.status === "absent").length;
       const excused = cells.filter((cell) => cell.status === "excused").length;
+      const unmarked = cells.filter((cell) => cell.status === "unmarked").length;
       const marked = present + absent + excused;
       return {
         participant,
         cells,
         present,
+        absent,
+        excused,
+        unmarked,
         marked,
         rate: marked ? Math.round((present / marked) * 100) : null,
       };
@@ -783,6 +788,28 @@ function MonthlyScheduleContent() {
     .filter((row) => fullName(row.participant).toLocaleLowerCase().includes(normalizedClientAttendanceSearch))
     .sort((a, b) => a.participant.lastName.localeCompare(b.participant.lastName) ||
       a.participant.firstName.localeCompare(b.participant.firstName));
+  const rankedAttendanceClientRows = [...attendanceClientRows].sort((a, b) =>
+    (b.rate ?? -1) - (a.rate ?? -1) ||
+    b.present - a.present ||
+    a.absent - b.absent ||
+    a.participant.lastName.localeCompare(b.participant.lastName) ||
+    a.participant.firstName.localeCompare(b.participant.firstName),
+  );
+  const attendanceChartData = rankedAttendanceClientRows.map((row) => ({
+    ...row,
+    name: fullName(row.participant),
+  }));
+  const bestAttendanceRate = rankedAttendanceClientRows.find((row) => row.rate !== null)?.rate ?? null;
+  const bestAttendanceClients = bestAttendanceRate === null
+    ? []
+    : rankedAttendanceClientRows.filter((row) => row.rate === bestAttendanceRate);
+  const mostAbsentCount = Math.max(0, ...attendanceClientRows.map((row) => row.absent));
+  const mostAbsentClients = mostAbsentCount
+    ? attendanceClientRows.filter((row) => row.absent === mostAbsentCount)
+    : [];
+  const hasClientAttendanceData = rankedAttendanceClientRows.some(
+    (row) => row.present + row.absent + row.excused + row.unmarked > 0,
+  );
 
   return (
     <AppShell active="calendar" breadcrumb="Calendar" campCount={data.camps.length} athleteCount={data.participants.length}>
@@ -1094,43 +1121,121 @@ function MonthlyScheduleContent() {
                 </div>
                 {campAttendanceSessions.length ? (
                   attendanceClientRows.length ? (
-                    <div className="attendance-matrix-scroll">
-                      <table aria-label={`${campById.get(campFilter)?.name ?? "Camp"} attendance by client`} className="attendance-matrix">
-                        <thead>
-                          <tr>
-                            <th scope="col">Client</th>
-                            {campAttendanceSessions.map(({ session }) => (
-                              <th key={session.id} scope="col">
-                                <span>{formatDate(session.date)}</span><small>{session.title}</small>
-                              </th>
-                            ))}
-                            <th scope="col">Present</th><th scope="col">Marked</th><th scope="col">Rate</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {attendanceClientRows.map((row) => (
-                            <tr key={row.participant.id}>
-                              <th scope="row">{fullName(row.participant)}</th>
-                              {row.cells.map((cell, index) => {
-                                const label = cell.status === "unmarked" ? "Not marked" :
-                                  cell.status ? attendanceStatusLabels[cell.status] :
-                                    cell.expected ? "Not marked yet" : "Not enrolled";
-                                const mark = cell.status === "present" ? "P" :
-                                  cell.status === "absent" ? "A" :
-                                    cell.status === "excused" ? "E" :
-                                      cell.status === "unmarked" ? "·" : "—";
-                                return (
-                                  <td key={campAttendanceSessions[index].session.id}>
-                                    <span aria-label={`${label} for ${fullName(row.participant)} on ${formatLongDate(campAttendanceSessions[index].session.date)}`} className={`attendance-matrix-mark${cell.status ? ` attendance-matrix-${cell.status}` : ""}`} title={label}>{mark}</span>
-                                  </td>
-                                );
-                              })}
-                              <td>{row.present}</td><td>{row.marked}</td><td>{row.rate === null ? "—" : `${row.rate}%`}</td>
+                    <>
+                      <section className="attendance-client-graph-panel" aria-label="Client attendance graph">
+                        <div className="attendance-client-graph-heading">
+                          <div>
+                            <h4>Present vs absent by client</h4>
+                            <p>Ranked by attendance rate. Bars compare present, absent, excused, and not-marked sessions.</p>
+                          </div>
+                          <span className="attendance-rank-note">Best rate first</span>
+                        </div>
+                        <div className="attendance-client-highlights">
+                          <article className="attendance-client-highlight attendance-client-highlight-best">
+                            <span>Best attendance rate</span>
+                            <strong>{bestAttendanceClients.length > 1
+                              ? `${bestAttendanceClients.length} clients tied`
+                              : bestAttendanceClients.length
+                                ? fullName(bestAttendanceClients[0].participant)
+                                : "No recorded marks"}</strong>
+                            <small>{bestAttendanceClients.length
+                              ? `${bestAttendanceClients.length > 1
+                                ? `${bestAttendanceClients.map((row) => fullName(row.participant)).join(", ")} · `
+                                : ""}${bestAttendanceRate}% attendance`
+                              : "Record attendance to compare clients"}</small>
+                          </article>
+                          <article className="attendance-client-highlight attendance-client-highlight-absent">
+                            <span>Most absences</span>
+                            <strong>{mostAbsentClients.length > 1
+                              ? `${mostAbsentClients.length} clients tied`
+                              : mostAbsentClients.length
+                                ? fullName(mostAbsentClients[0].participant)
+                                : "No absences recorded"}</strong>
+                            <small>{mostAbsentClients.length
+                              ? `${mostAbsentClients.length > 1
+                                ? `${mostAbsentClients.map((row) => fullName(row.participant)).join(", ")} · `
+                                : ""}${mostAbsentCount} absent mark${mostAbsentCount === 1 ? "" : "s"}${mostAbsentClients.length > 1 ? " each" : ""}`
+                              : "No absent marks in this month"}</small>
+                          </article>
+                        </div>
+                        {hasClientAttendanceData ? (
+                          <div className="attendance-client-chart-scroll">
+                            <div
+                              aria-label="Horizontal stacked bar chart comparing each client's present, absent, excused, and unmarked sessions"
+                              className="attendance-client-chart-canvas"
+                              role="img"
+                              style={{ height: Math.max(220, Math.min(540, rankedAttendanceClientRows.length * 46)) }}
+                            >
+                              <ResponsiveContainer height="100%" width="100%">
+                                <BarChart
+                                  barCategoryGap={8}
+                                  data={attendanceChartData}
+                                  layout="vertical"
+                                  margin={{ top: 8, right: 12, bottom: 8, left: 0 }}
+                                >
+                                  <CartesianGrid horizontal={false} stroke="var(--border)" />
+                                  <XAxis allowDecimals={false} axisLine={false} tick={{ fill: "var(--text-secondary)", fontSize: 9 }} tickLine={false} type="number" />
+                                  <YAxis axisLine={false} dataKey="name" tick={{ fill: "var(--text-secondary)", fontSize: 9 }} tickLine={false} type="category" width={120} />
+                                  <Tooltip
+                                    contentStyle={{ backgroundColor: "var(--surface-raised)", borderColor: "var(--border)", borderRadius: 8, color: "var(--text-primary)" }}
+                                    cursor={{ fill: "var(--surface-hover)" }}
+                                  />
+                                  <Bar dataKey="present" fill="#7fc18a" name="Present" stackId="attendance" />
+                                  <Bar dataKey="absent" fill="#e77e72" name="Absent" stackId="attendance" />
+                                  <Bar dataKey="excused" fill="#dfb943" name="Excused" stackId="attendance" />
+                                  <Bar dataKey="unmarked" fill="#89877f" name="Not marked" stackId="attendance" />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="attendance-chart-empty">No past or completed sessions are ready to compare yet.</p>
+                        )}
+                        <div className="attendance-client-chart-legend" aria-label="Client chart legend" role="list">
+                          <span role="listitem"><i className="attendance-chart-dot attendance-chart-dot-present" />Present</span>
+                          <span role="listitem"><i className="attendance-chart-dot attendance-chart-dot-absent" />Absent</span>
+                          <span role="listitem"><i className="attendance-chart-dot attendance-chart-dot-excused" />Excused</span>
+                          <span role="listitem"><i className="attendance-chart-dot attendance-chart-dot-unmarked" />Not marked</span>
+                        </div>
+                      </section>
+                      <div className="attendance-matrix-scroll">
+                        <table aria-label={`${campById.get(campFilter)?.name ?? "Camp"} attendance by client`} className="attendance-matrix">
+                          <thead>
+                            <tr>
+                              <th scope="col">Client</th>
+                              {campAttendanceSessions.map(({ session }) => (
+                                <th key={session.id} scope="col">
+                                  <span>{formatDate(session.date)}</span><small>{session.title}</small>
+                                </th>
+                              ))}
+                              <th scope="col">Present</th><th scope="col">Absent</th><th scope="col">Marked</th><th scope="col">Rate</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody>
+                            {attendanceClientRows.map((row) => (
+                              <tr key={row.participant.id}>
+                                <th scope="row">{fullName(row.participant)}</th>
+                                {row.cells.map((cell, index) => {
+                                  const label = cell.status === "unmarked" ? "Not marked" :
+                                    cell.status ? attendanceStatusLabels[cell.status] :
+                                      cell.expected ? "Not marked yet" : "Not enrolled";
+                                  const mark = cell.status === "present" ? "P" :
+                                    cell.status === "absent" ? "A" :
+                                      cell.status === "excused" ? "E" :
+                                        cell.status === "unmarked" ? "·" : "—";
+                                  return (
+                                    <td key={campAttendanceSessions[index].session.id}>
+                                      <span aria-label={`${label} for ${fullName(row.participant)} on ${formatLongDate(campAttendanceSessions[index].session.date)}`} className={`attendance-matrix-mark${cell.status ? ` attendance-matrix-${cell.status}` : ""}`} title={label}>{mark}</span>
+                                    </td>
+                                  );
+                                })}
+                                <td>{row.present}</td><td>{row.absent}</td><td>{row.marked}</td><td>{row.rate === null ? "—" : `${row.rate}%`}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   ) : <p className="attendance-view-empty">No clients match this search.</p>
                 ) : <p className="attendance-view-empty">No sessions for this camp in {monthLabel(month)}.</p>}
                 <div className="attendance-matrix-legend" aria-label="Attendance status legend">
