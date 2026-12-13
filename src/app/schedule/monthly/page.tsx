@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Printer, Plus, Trash2, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Printer, Plus, Trash2, Users, X } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
@@ -44,6 +44,7 @@ type LeaveDraft = TrainerLeavePeriod & { key: string };
 type EventDraft = MonthlyOneOffEvent & { key: string; allActiveTrainers: boolean };
 type CampCrewDraft = { leaderId: string; helperIds: string[] };
 type CalendarSessionDraft = { id?: string; campId: string; title: string; date: string; startTime: string; endTime: string };
+type SavedWorkout = { id: string; name: string; exercises: unknown[]; assignedSessionId?: string };
 
 const weekdays = [
   { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" },
@@ -60,6 +61,8 @@ const attendanceStatusLabels: Record<AttendanceStatus, string> = {
   absent: "Absent",
   excused: "Excused",
 };
+const WORKOUT_STORAGE_KEY = "stride-workouts-v1";
+const WORKOUT_ASSIGNMENTS_KEY = "stride-workout-session-assignments-v1";
 
 function MonthlyScheduleContent() {
   const { data, loading, error: loadError, client } = useCampWorkspace();
@@ -95,6 +98,9 @@ function MonthlyScheduleContent() {
   const [sessionHelperIds, setSessionHelperIds] = useState<string[]>([]);
   const [sessionError, setSessionError] = useState("");
   const [sessionBusy, setSessionBusy] = useState(false);
+  const [savedWorkouts, setSavedWorkouts] = useState<SavedWorkout[]>(() => { try { if (typeof window === "undefined") return []; const raw = window.localStorage.getItem(WORKOUT_STORAGE_KEY); return raw ? JSON.parse(raw) as SavedWorkout[] : []; } catch { return []; } });
+  const [workoutAssignments, setWorkoutAssignments] = useState<Record<string, string>>(() => { try { if (typeof window === "undefined") return {}; const raw = window.localStorage.getItem(WORKOUT_ASSIGNMENTS_KEY); return raw ? JSON.parse(raw) as Record<string, string> : {}; } catch { return {}; } });
+  const [sessionWorkoutId, setSessionWorkoutId] = useState("");
   const [draggedSessionId, setDraggedSessionId] = useState("");
   const [dropTargetDate, setDropTargetDate] = useState("");
   const [expandedDate, setExpandedDate] = useState("");
@@ -445,6 +451,7 @@ function MonthlyScheduleContent() {
 
     const crew = session ? assignments.filter((assignment) => assignment.sessionId === session.id) : [];
     const defaultCrew = campCrews[camp.id];
+    setSessionWorkoutId(session ? workoutAssignments[session.id] ?? savedWorkouts.find((workout) => workout.assignedSessionId === session.id)?.id ?? "" : "");
     setSessionDraft({
       id: session?.id,
       campId: camp.id,
@@ -462,6 +469,18 @@ function MonthlyScheduleContent() {
     setSessionError("");
     setActionError("");
     setSessionBusy(false);
+  }
+
+  function saveWorkoutAssignment(sessionId: string, workoutId: string) {
+    const next = { ...workoutAssignments };
+    if (workoutId) next[sessionId] = workoutId;
+    else delete next[sessionId];
+    setWorkoutAssignments(next);
+    window.localStorage.setItem(WORKOUT_ASSIGNMENTS_KEY, JSON.stringify(next));
+    setSavedWorkouts((current) => current.map((workout) => ({
+      ...workout,
+      assignedSessionId: workout.id === workoutId ? sessionId : workout.assignedSessionId === sessionId ? "" : workout.assignedSessionId,
+    })));
   }
 
   async function saveCalendarSession(event: FormEvent<HTMLFormElement>) {
@@ -581,6 +600,7 @@ function MonthlyScheduleContent() {
         ...assignments.filter((assignment) => assignment.sessionId !== savedSession.id),
         ...crewAssignments,
       ]);
+      saveWorkoutAssignment(savedSession.id, sessionWorkoutId);
       setNotice(sessionLeaderId
         ? `Saved “${savedSession.title}” and its trainer crew.`
         : `Saved “${savedSession.title}” with no trainers assigned.`);
@@ -638,6 +658,7 @@ function MonthlyScheduleContent() {
       }
       setSessionsOverride(sessions.filter((session) => session.id !== target.id));
       setStaffOverride(assignments.filter((assignment) => assignment.sessionId !== target.id));
+      saveWorkoutAssignment(target.id, "");
       setNotice(`Deleted “${target.title}”.`);
       setSessionDraft(null);
     } catch (problem) {
@@ -1504,6 +1525,7 @@ function MonthlyScheduleContent() {
                 {data.trainers.filter((trainer) => trainer.active || trainer.id === sessionLeaderId)
                   .map((trainer) => <option disabled={!trainer.active} key={trainer.id} value={trainer.id}>{trainer.name}{trainer.active ? "" : " (inactive)"}</option>)}
               </select></label>
+              <div className="session-workout-picker"><div><strong><Dumbbell size={15} />Workout</strong><span>{savedWorkouts.length ? "Choose a saved workout for this session." : "Save a workout first from the Workouts page."}</span></div><select aria-label="Workout for this session" disabled={sessionBusy || savedWorkouts.length === 0} onChange={(event) => setSessionWorkoutId(event.target.value)} value={sessionWorkoutId}><option value="">No workout assigned</option>{savedWorkouts.map((workout) => <option key={workout.id} value={workout.id}>{workout.name}</option>)}</select>{sessionWorkoutId && <small>Assigned workout: {savedWorkouts.find((workout) => workout.id === sessionWorkoutId)?.name}</small>}</div>
               <fieldset className="planner-fieldset monthly-helper-fieldset"><legend>Other trainers <span>(optional)</span></legend>
                 <div className="monthly-trainer-options">
                   {data.trainers.filter((trainer) => trainer.active || sessionHelperIds.includes(trainer.id)).map((trainer) => (

@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Menu, Plus, Search, Settings, Users, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "settings";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -44,6 +44,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
             <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
             <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments</Link>
             <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
+            <Link aria-current={active === "workouts" ? "page" : undefined} className={`nav-link ${active === "workouts" ? "nav-link-active" : ""}`} href="/workouts" onClick={closeNav}><Dumbbell size={18} />Workouts</Link>
           </div>
           <div className="nav-section">
             <p className="nav-label">SETTINGS</p>
