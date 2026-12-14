@@ -117,7 +117,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
       if (mounted) setLoading(false);
     }, 8000);
     client.auth.getSession()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!mounted) return;
         if (error) console.error("Unable to read the Supabase session:", error.message);
         setSession(data.session);
