@@ -85,6 +85,16 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
   );
 }
 
+function isValidHttpUrl(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function SupabaseProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -92,8 +102,10 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const client = useMemo(() => {
-    if (!url || !key) return null;
-    return createBrowserClient(url, key);
+    const normalizedUrl = url?.trim();
+    const normalizedKey = key?.trim();
+    if (!isValidHttpUrl(normalizedUrl) || !normalizedKey) return null;
+    return createBrowserClient(normalizedUrl, normalizedKey);
   }, [url, key]);
   const [session, setSession] = useState<Session | null>(null);
   const [portalOnly, setPortalOnly] = useState(false);
