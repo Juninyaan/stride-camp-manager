@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Activity, ArrowRight, CalendarDays, CheckCircle2, Clock3, LogOut, LockKeyhole, Mail, Save, UserRound } from "lucide-react";
+import { Activity, ArrowRight, CalendarDays, CheckCircle2, Clock3, FileText, HeartPulse, LogOut, LockKeyhole, Mail, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Participant = { id: string; first_name: string; last_name: string; email: string | null; phone: string | null };
@@ -11,6 +11,24 @@ type Session = { id: string; camp_id: string; title: string; starts_at: string; 
 type Payment = { id: string; camp_id: string; billing_month: string; due_date: string; amount: number; status: string; paid_at: string | null };
 type Profile = { participant_id: string; user_id: string; phone: string | null; date_of_birth: string | null; blood_type: string | null; allergies: string | null; medical_conditions: string | null; medications: string | null; emergency_contact_name: string | null; emergency_contact_phone: string | null; medical_notes: string | null; updated_at?: string | null };
 type PortalRequest = { id: string; status: "pending" | "approved" | "rejected"; first_name: string; last_name: string | null; phone: string; created_at: string };
+type ClientIntake = {
+  id: string; participant_id: string; user_id: string; full_legal_name: string; preferred_name: string | null;
+  date_of_birth: string | null; phone: string | null; email: string | null; bootcamp_or_cohort: string | null;
+  start_date: string | null; blood_type: string | null; occupation: string | null;
+  emergency_contact_1_name: string; emergency_contact_1_phone: string; emergency_contact_1_relationship: string | null;
+  emergency_contact_2_name: string | null; emergency_contact_2_phone: string | null; emergency_contact_2_relationship: string | null;
+  health_answers: Record<string, string>; other_medical_conditions: string | null; consent_accepted: boolean; submitted_at: string | null; updated_at: string;
+};
+
+const intakeHealthQuestions = [
+  ["chest_pain", "Do you have chest pain or pressure during exercise?"],
+  ["dizziness", "Have you ever experienced unexplained dizziness, fainting, or blackout during exercise?"],
+  ["breathing", "Do you have breathing problems or an asthmatic condition?"],
+  ["surgery", "Have you had surgery or a major injury in the past six months?"],
+  ["conditions", "Do you have high blood pressure, high cholesterol, diabetes, or any heart-related condition?"],
+  ["family_history", "Does your family have a history of heart disease or other chronic diseases?"],
+  ["allergies", "Do you have any allergies or allergic reactions?"],
+] as const;
 
 const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: process.env.NEXT_PUBLIC_CURRENCY || "MVR" }).format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
@@ -38,6 +56,63 @@ function ClientAuth({ client }: { client: NonNullable<ReturnType<typeof useSupab
   return <main className="client-auth-screen"><section className="client-auth-card"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><span className="client-auth-icon"><LockKeyhole size={18} /></span><p className="eyebrow">CLIENT PORTAL</p><h1>{signUp ? "Create your client login" : "Welcome back"}</h1><p>Use the email address registered with your camp.</p><form className="auth-form" onSubmit={submit}><label>Email address<span className="auth-input-wrap"><Mail size={16} /><input autoComplete="email" name="email" placeholder="you@example.com" required type="email" /></span></label><label>Password<span className="auth-input-wrap"><LockKeyhole size={16} /><input autoComplete={signUp ? "new-password" : "current-password"} minLength={8} name="password" placeholder="At least 8 characters" required type="password" /></span></label>{error && <p className="auth-error" role="alert">{error}</p>}{message && <p className="auth-message" role="status">{message}</p>}<button className="primary-button auth-submit" disabled={busy} type="submit">{busy ? "Please wait…" : signUp ? "Create account" : "Sign in"}<ArrowRight size={16} /></button></form><p className="auth-toggle">{signUp ? "Already have an account?" : "New to the camp?"}<button type="button" onClick={() => { setSignUp(!signUp); setError(""); setMessage(""); }}>{signUp ? "Sign in" : "Create a login"}</button></p><p className="client-auth-note">Only your own schedule, payment status, and personal details are shown.</p></section></main>;
 }
 
+function ClientIntakeForm({
+  client, session, participant, existing, onSaved,
+}: {
+  client: NonNullable<ReturnType<typeof useSupabase>["client"]>;
+  session: NonNullable<ReturnType<typeof useSupabase>["session"]>;
+  participant: Participant;
+  existing: ClientIntake | null;
+  onSaved: (intake: ClientIntake | null) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    full_legal_name: existing?.full_legal_name || [participant.first_name, participant.last_name].filter(Boolean).join(" "),
+    preferred_name: existing?.preferred_name || "", date_of_birth: existing?.date_of_birth || "",
+    phone: existing?.phone || participant.phone || "", email: existing?.email || session.user.email || "",
+    bootcamp_or_cohort: existing?.bootcamp_or_cohort || "", start_date: existing?.start_date || "",
+    blood_type: existing?.blood_type || "", occupation: existing?.occupation || "",
+    emergency_contact_1_name: existing?.emergency_contact_1_name || "", emergency_contact_1_phone: existing?.emergency_contact_1_phone || "",
+    emergency_contact_1_relationship: existing?.emergency_contact_1_relationship || "", emergency_contact_2_name: existing?.emergency_contact_2_name || "",
+    emergency_contact_2_phone: existing?.emergency_contact_2_phone || "", emergency_contact_2_relationship: existing?.emergency_contact_2_relationship || "",
+    other_medical_conditions: existing?.other_medical_conditions || "", consent_accepted: existing?.consent_accepted ? "true" : "",
+    ...Object.fromEntries(intakeHealthQuestions.flatMap(([key]) => [[`health_${key}`, existing?.health_answers?.[key] || ""], [`details_${key}`, existing?.health_answers?.[`${key}_details`] || ""]])),
+  }));
+
+  function setValue(name: string, value: string) { setValues((current) => ({ ...current, [name]: value })); }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(""); setNotice("");
+    const form = new FormData(event.currentTarget);
+    const submit = form.get("action") === "submit";
+    const healthAnswers = Object.fromEntries(intakeHealthQuestions.flatMap(([key]) => [
+      [key, String(form.get(`health_${key}`) || "")],
+      [`${key}_details`, String(form.get(`details_${key}`) || "")],
+    ]));
+    const payload = {
+      full_legal_name: String(form.get("full_legal_name") || "").trim(), preferred_name: String(form.get("preferred_name") || "").trim(),
+      date_of_birth: String(form.get("date_of_birth") || ""), phone: String(form.get("phone") || "").trim(), email: String(form.get("email") || "").trim(),
+      bootcamp_or_cohort: String(form.get("bootcamp_or_cohort") || "").trim(), start_date: String(form.get("start_date") || ""), blood_type: String(form.get("blood_type") || ""), occupation: String(form.get("occupation") || "").trim(),
+      emergency_contact_1_name: String(form.get("emergency_contact_1_name") || "").trim(), emergency_contact_1_phone: String(form.get("emergency_contact_1_phone") || "").trim(), emergency_contact_1_relationship: String(form.get("emergency_contact_1_relationship") || "").trim(),
+      emergency_contact_2_name: String(form.get("emergency_contact_2_name") || "").trim(), emergency_contact_2_phone: String(form.get("emergency_contact_2_phone") || "").trim(), emergency_contact_2_relationship: String(form.get("emergency_contact_2_relationship") || "").trim(),
+      health_answers: healthAnswers, other_medical_conditions: String(form.get("other_medical_conditions") || "").trim(), consent_accepted: form.get("consent_accepted") === "on",
+    };
+    if (submit && (!payload.full_legal_name || !payload.emergency_contact_1_name || !payload.emergency_contact_1_phone || !payload.consent_accepted)) {
+      setError("Complete the required fields and accept the consent statement before submitting."); setSaving(false); return;
+    }
+    const result = await client.rpc("save_client_portal_medical_intake", { p_participant_id: participant.id, p_intake: payload, p_submit: submit });
+    if (result.error) { setError(result.error.message); setSaving(false); return; }
+    setNotice(submit ? "Your medical intake was submitted. Your portal is now unlocked." : "Draft saved. You can return and finish it later.");
+    setSaving(false);
+    if (submit) onSaved(null);
+  }
+
+  return <main className="client-portal client-intake-page"><header className="client-portal-header"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></header><div className="client-portal-content"><section className="client-intake-hero"><div><p className="eyebrow">WELCOME TO YOUR CLIENT PORTAL</p><h1>Complete your medical intake</h1><p>Before we show your schedule and payment details, please provide this information securely to the camp team.</p></div><FileText size={30} /></section><form className="client-intake-form" onSubmit={save}><section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">PERSONAL DETAILS</p><h2>About you</h2></div><UserRound size={18} /></div><div className="client-intake-grid">{[["full_legal_name", "Full legal name", "text", true], ["preferred_name", "Preferred name", "text", false], ["date_of_birth", "Date of birth", "date", false], ["phone", "Phone number", "tel", false], ["email", "Email", "email", false], ["bootcamp_or_cohort", "Bootcamp or cohort", "text", false], ["start_date", "Start date", "date", false], ["occupation", "Occupation", "text", false]].map(([name, label, type, required]) => <label key={name as string}>{label as string}{required ? " *" : ""}<input name={name as string} required={Boolean(required)} type={type as string} value={values[name as string] || ""} onChange={(event) => setValue(name as string, event.target.value)} /></label>)}<label>Blood type<select name="blood_type" value={values.blood_type || ""} onChange={(event) => setValue("blood_type", event.target.value)}><option value="">Select</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((item) => <option key={item}>{item}</option>)}</select></label></div></section><section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">EMERGENCY CONTACTS</p><h2>Who should we contact?</h2><p>Contact 1 is required. Contact 2 is optional.</p></div><ShieldCheck size={18} /></div><div className="client-intake-grid">{[["emergency_contact_1_name", "Contact 1 name", true], ["emergency_contact_1_phone", "Contact 1 phone", true], ["emergency_contact_1_relationship", "Contact 1 relationship", false], ["emergency_contact_2_name", "Contact 2 name", false], ["emergency_contact_2_phone", "Contact 2 phone", false], ["emergency_contact_2_relationship", "Contact 2 relationship", false]].map(([name, label, required]) => <label key={name as string}>{label as string}{required ? " *" : ""}<input name={name as string} required={Boolean(required)} type={(String(name).includes("phone") ? "tel" : "text")} value={values[name as string] || ""} onChange={(event) => setValue(name as string, event.target.value)} /></label>)}</div></section><section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">HEALTH QUESTIONS</p><h2>Tell us about your health</h2><p>Choose Yes or No. If you answer Yes, add any useful details.</p></div><HeartPulse size={18} /></div><div className="client-health-question-list">{intakeHealthQuestions.map(([key, question]) => <fieldset key={key}><legend>{question}</legend><div className="client-health-options"><label><input checked={values[`health_${key}`] === "yes"} name={`health_${key}`} onChange={() => setValue(`health_${key}`, "yes")} type="radio" value="yes" />Yes</label><label><input checked={values[`health_${key}`] === "no"} name={`health_${key}`} onChange={() => setValue(`health_${key}`, "no")} type="radio" value="no" />No</label></div>{values[`health_${key}`] === "yes" && <textarea aria-label={`${question} details`} name={`details_${key}`} placeholder="Please provide details (optional)" value={values[`details_${key}`] || ""} onChange={(event) => setValue(`details_${key}`, event.target.value)} />}</fieldset>)}</div><label className="client-intake-wide">Please list any other medical conditions. If you have none, write: “I do not have any other medical conditions.”<textarea name="other_medical_conditions" value={values.other_medical_conditions || ""} onChange={(event) => setValue("other_medical_conditions", event.target.value)} /></label></section><section className="client-portal-panel client-intake-consent"><div className="client-panel-heading"><div><p className="eyebrow">FINAL STEP</p><h2>Consent and submission</h2></div><ShieldCheck size={18} /></div><label className="client-consent-check"><input checked={values.consent_accepted === "true"} name="consent_accepted" onChange={(event) => setValue("consent_accepted", event.target.checked ? "true" : "")} type="checkbox" />I confirm that the information I provided is accurate and I consent to the camp storing and using it to support my participation and respond to emergencies. *</label>{error && <p className="auth-error" role="alert">{error}</p>}{notice && <p className="auth-message" role="status">{notice}</p>}<div className="client-profile-actions"><span>Medical details are visible only to you and authorized camp staff.</span><button className="secondary-button" disabled={saving} name="action" value="draft" type="submit"><Save size={15} />{saving ? "Saving…" : "Save draft"}</button><button className="primary-button" disabled={saving} name="action" value="submit" type="submit"><CheckCircle2 size={15} />Submit and continue</button></div></section></form></div></main>;
+}
+
 export default function ClientPortalPage() {
   const { client, session, loading } = useSupabase();
   const [participant, setParticipant] = useState<Participant | null>(null);
@@ -47,6 +122,7 @@ export default function ClientPortalPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [portalRequest, setPortalRequest] = useState<PortalRequest | null>(null);
+  const [intake, setIntake] = useState<ClientIntake | null>(null);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -63,13 +139,20 @@ export default function ClientPortalPage() {
       setError(claim.error.message); setBusy(false); return;
     }
     const participantId = claim.data as string;
-    const [personResult, profileResult, registrationResult, paymentResult] = await Promise.all([
+    const [personResult, intakeResult] = await Promise.all([
       client.from("participants").select("id, first_name, last_name, email, phone").eq("id", participantId).single(),
+      client.from("client_portal_medical_intakes").select("*").eq("participant_id", participantId).maybeSingle(),
+    ]);
+    if (personResult.error || intakeResult.error) { setError((personResult.error || intakeResult.error)?.message || "Unable to load your intake"); setBusy(false); return; }
+    setParticipant(personResult.data as Participant);
+    setIntake((intakeResult.data as ClientIntake | null) ?? null);
+    if (!intakeResult.data?.submitted_at || !intakeResult.data?.consent_accepted) { setBusy(false); return; }
+    const [profileResult, registrationResult, paymentResult] = await Promise.all([
       client.from("client_portal_profiles").select("participant_id, user_id, phone, date_of_birth, blood_type, allergies, medical_conditions, medications, emergency_contact_name, emergency_contact_phone, medical_notes, updated_at").eq("user_id", session.user.id).single(),
       client.from("camp_registrations").select("id, camp_id, status, payment_status, amount, paid_at, expires_on").eq("participant_id", participantId).order("registered_at", { ascending: false }),
       client.from("monthly_payments").select("id, camp_id, billing_month, due_date, amount, status, paid_at").eq("participant_id", participantId).order("billing_month", { ascending: false }),
     ]);
-    const failed = [personResult, profileResult, registrationResult, paymentResult].find((result) => result.error);
+    const failed = [profileResult, registrationResult, paymentResult].find((result) => result.error);
     if (failed?.error) { setError(failed.error.message); setBusy(false); return; }
     const nextRegistrations = (registrationResult.data ?? []) as Registration[];
     const campIds = nextRegistrations.map((item) => item.camp_id);
@@ -78,7 +161,7 @@ export default function ClientPortalPage() {
       campIds.length ? client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").in("camp_id", campIds).order("starts_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
     ]);
     if (campResult.error || sessionResult.error) { setError((campResult.error || sessionResult.error)?.message || "Unable to load your schedule"); setBusy(false); return; }
-    setPortalRequest(null); setParticipant(personResult.data as Participant); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments((paymentResult.data ?? []) as Payment[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
+    setPortalRequest(null); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments((paymentResult.data ?? []) as Payment[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
   }
 
   // The loader is intentionally triggered only when auth context changes.
@@ -118,6 +201,7 @@ export default function ClientPortalPage() {
   if (!client) return <main className="client-auth-screen"><section className="client-auth-card"><h1>Client portal unavailable</h1><p>Supabase authentication is not configured.</p></section></main>;
   if (!session) return <ClientAuth client={client} />;
   if (busy) return <main className="client-auth-screen"><div className="auth-loading"><Activity size={22} />Loading your details…</div></main>;
+  if (participant && (!intake?.submitted_at || !intake.consent_accepted)) return <ClientIntakeForm client={client} session={session} participant={participant} existing={intake} onSaved={() => void loadPortal()} />;
   if (error && !participant) return <main className="client-auth-screen"><section className="client-auth-card"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><h1>{portalRequest?.status === "pending" ? "Your profile is awaiting approval" : "Create your client profile"}</h1>{portalRequest?.status === "pending" ? <><p>Your request was submitted for review. Staff will confirm the correct client record before your schedule and payment details appear.</p><p className="client-auth-note">Submitted mobile: {portalRequest.phone}</p></> : <><p>Enter your details so staff can safely identify the correct existing client record. Your account will not be linked automatically.</p><form className="auth-form" onSubmit={submitPortalRequest}><label>First name<input autoFocus name="first_name" required /></label><label>Last name <span className="optional-label">Optional</span><input name="last_name" /></label><label>Mobile number<input name="phone" required type="tel" placeholder="Your camp phone number" /></label><label>Date of birth <span className="optional-label">Optional</span><input name="date_of_birth" type="date" /></label><label>Blood type <span className="optional-label">Optional</span><select defaultValue="" name="blood_type"><option value="">Select</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((item) => <option key={item}>{item}</option>)}</select></label><label>Medical notes <span className="optional-label">Optional</span><textarea name="medical_conditions" placeholder="Anything the camp team should know" /></label><label>Emergency contact <span className="optional-label">Optional</span><input name="emergency_contact_name" /></label><label>Emergency phone <span className="optional-label">Optional</span><input name="emergency_contact_phone" type="tel" /></label>{error && <p className="auth-error" role="alert">{error}</p>}{notice && <p className="auth-message" role="status">{notice}</p>}<button className="primary-button auth-submit" disabled={saving} type="submit">{saving ? "Sending…" : "Send for staff approval"}<ArrowRight size={16} /></button></form></>}<button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></section></main>;
   if (!participant || !profile) return null;
 

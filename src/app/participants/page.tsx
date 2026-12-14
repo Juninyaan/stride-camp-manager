@@ -59,6 +59,18 @@ type MembershipAuditEntry = {
   createdAt: string;
 };
 type MeasurementMetric = "weight" | "bmi" | "bodyFat" | "waist" | "hip" | "chest" | "arm" | "thigh" | "heartRate" | "systolic" | "diastolic";
+type PortalMedicalIntake = {
+  full_legal_name: string; preferred_name: string | null; date_of_birth: string | null; phone: string | null; email: string | null;
+  bootcamp_or_cohort: string | null; start_date: string | null; blood_type: string | null; occupation: string | null;
+  emergency_contact_1_name: string; emergency_contact_1_phone: string; emergency_contact_1_relationship: string | null;
+  emergency_contact_2_name: string | null; emergency_contact_2_phone: string | null; emergency_contact_2_relationship: string | null;
+  health_answers: Record<string, string>; other_medical_conditions: string | null; consent_accepted: boolean; submitted_at: string | null; updated_at: string;
+};
+const portalHealthQuestionLabels: Record<string, string> = {
+  chest_pain: "Chest pain or pressure during exercise", dizziness: "Unexplained dizziness, fainting, or blackout during exercise",
+  breathing: "Breathing problems or asthma", surgery: "Surgery or major injury in the past six months",
+  conditions: "Blood pressure, cholesterol, diabetes, or heart-related condition", family_history: "Family history of heart disease or chronic disease", allergies: "Allergies or allergic reactions",
+};
 
 const optionalNumber = (value: FormDataEntryValue | null) => {
   const text = String(value ?? "").trim();
@@ -93,6 +105,8 @@ function AthleteRecords() {
   const [showArchived, setShowArchived] = useState(false);
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([]);
   const [measurementMetric, setMeasurementMetric] = useState<MeasurementMetric>("weight");
+  const [portalIntake, setPortalIntake] = useState<PortalMedicalIntake | null>(null);
+  const [portalIntakeLoading, setPortalIntakeLoading] = useState(false);
 
   useEffect(() => {
     if (!client || !session) return;
@@ -130,6 +144,15 @@ function AthleteRecords() {
 
     return () => { current = false; };
   }, [client, session]);
+
+  useEffect(() => {
+    if (!liveClient || !selectedId) { setPortalIntake(null); return; }
+    let current = true;
+    setPortalIntakeLoading(true);
+    liveClient.from("client_portal_medical_intakes").select("full_legal_name, preferred_name, date_of_birth, phone, email, bootcamp_or_cohort, start_date, blood_type, occupation, emergency_contact_1_name, emergency_contact_1_phone, emergency_contact_1_relationship, emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship, health_answers, other_medical_conditions, consent_accepted, submitted_at, updated_at").eq("participant_id", selectedId).maybeSingle()
+      .then(({ data, error }) => { if (!current) return; if (error) setPageError(`Could not load portal intake: ${error.message}`); setPortalIntake((data as PortalMedicalIntake | null) ?? null); setPortalIntakeLoading(false); });
+    return () => { current = false; };
+  }, [liveClient, selectedId]);
 
   useEffect(() => {
     if (!modal) return;
@@ -875,6 +898,19 @@ function AthleteRecords() {
                     <button className="secondary-button" type="button" onClick={() => openModal({ type: "profile" })}>Edit details</button>
                     <button className="secondary-button" type="button" onClick={() => toggleParticipantArchive(selected)}>{selected.archivedAt ? "Restore client" : "Archive client"}</button>
                   </div>
+                </section>
+
+                <section className="panel portal-intake-staff-panel">
+                  <div className="panel-heading">
+                    <div><p className="eyebrow">CLIENT PORTAL INTAKE</p><h2>Medical intake</h2><p>Submitted by the client and visible only to authorized workspace staff.</p></div>
+                    <HeartPulse size={18} />
+                  </div>
+                  {portalIntakeLoading ? <div className="empty-state">Loading submitted intake…</div> : !portalIntake ? <div className="empty-state">This client has not submitted the portal intake yet.</div> : <div className="portal-intake-staff-content">
+                    <div className="portal-intake-staff-grid"><div><span>Legal name</span><strong>{portalIntake.full_legal_name || "—"}</strong></div><div><span>Preferred name</span><strong>{portalIntake.preferred_name || "—"}</strong></div><div><span>Date of birth</span><strong>{portalIntake.date_of_birth || "—"}</strong></div><div><span>Phone / email</span><strong>{[portalIntake.phone, portalIntake.email].filter(Boolean).join(" · ") || "—"}</strong></div><div><span>Bootcamp / cohort</span><strong>{portalIntake.bootcamp_or_cohort || "—"}</strong></div><div><span>Start date</span><strong>{portalIntake.start_date || "—"}</strong></div><div><span>Blood type</span><strong>{portalIntake.blood_type || "—"}</strong></div><div><span>Occupation</span><strong>{portalIntake.occupation || "—"}</strong></div></div>
+                    <div className="portal-intake-staff-contacts"><div><h3>Emergency contact 1</h3><p>{[portalIntake.emergency_contact_1_name, portalIntake.emergency_contact_1_phone, portalIntake.emergency_contact_1_relationship].filter(Boolean).join(" · ") || "—"}</p></div><div><h3>Emergency contact 2</h3><p>{[portalIntake.emergency_contact_2_name, portalIntake.emergency_contact_2_phone, portalIntake.emergency_contact_2_relationship].filter(Boolean).join(" · ") || "Not provided"}</p></div></div>
+                    <div className="portal-intake-health-review"><h3>Health questions</h3>{Object.entries(portalHealthQuestionLabels).map(([key, label]) => <div key={key}><span>{label}</span><strong>{portalIntake.health_answers?.[key] === "yes" ? "Yes" : portalIntake.health_answers?.[key] === "no" ? "No" : "Not answered"}</strong>{portalIntake.health_answers?.[`${key}_details`] && <p>{portalIntake.health_answers[`${key}_details`]}</p>}</div>)}</div>
+                    <div className="portal-intake-other"><h3>Other medical conditions</h3><p>{portalIntake.other_medical_conditions || "—"}</p><small>{portalIntake.consent_accepted ? `Consent accepted · submitted ${portalIntake.submitted_at ? formatDateYear(portalIntake.submitted_at) : "—"}` : "Consent not accepted"}</small></div>
+                  </div>}
                 </section>
 
                 <section className="stats-grid" aria-label="Athlete summary">
