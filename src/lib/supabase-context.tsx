@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { Activity, ArrowRight, LockKeyhole, Mail } from "lucide-react";
@@ -18,6 +18,7 @@ type SupabaseContextValue = {
   client: SupabaseClient | null;
   session: Session | null;
   loading: boolean;
+  portalOnly: boolean;
 };
 
 const SupabaseContext = createContext<SupabaseContextValue | null>(null);
@@ -86,6 +87,7 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
 
 export function SupabaseProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -94,7 +96,18 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     return createBrowserClient(url, key);
   }, [url, key]);
   const [session, setSession] = useState<Session | null>(null);
+  const [portalOnly, setPortalOnly] = useState(false);
   const [loading, setLoading] = useState(Boolean(client));
+
+  async function isClientAccount(currentSession: Session | null) {
+    if (!currentSession || !client) return false;
+    if (currentSession.user.user_metadata?.account_type === "client") return true;
+    const [participantResult, requestResult] = await Promise.all([
+      client.from("participants").select("id").eq("portal_user_id", currentSession.user.id).maybeSingle(),
+      client.from("client_portal_requests").select("id").eq("user_id", currentSession.user.id).maybeSingle(),
+    ]);
+    return Boolean(participantResult.data || requestResult.data);
+  }
 
   useEffect(() => {
     if (!client) return;
@@ -108,6 +121,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
         if (!mounted) return;
         if (error) console.error("Unable to read the Supabase session:", error.message);
         setSession(data.session);
+        setPortalOnly(await isClientAccount(data.session));
         setLoading(false);
       })
       .catch((error: unknown) => {
@@ -119,7 +133,10 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, currentSession) => {
       window.clearTimeout(loadingTimeout);
       setSession(currentSession);
-      setLoading(false);
+      void isClientAccount(currentSession).then((clientOnly) => {
+        setPortalOnly(clientOnly);
+        setLoading(false);
+      });
     });
 
     return () => {
@@ -127,9 +144,16 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(loadingTimeout);
       subscription.unsubscribe();
     };
+  // isClientAccount only uses the current memoized client and is intentionally
+  // kept inside this auth lifecycle rather than rerunning on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
-  const value = useMemo(() => ({ client, session, loading }), [client, session, loading]);
+  useEffect(() => {
+    if (!loading && portalOnly && pathname !== "/portal") router.replace("/portal");
+  }, [loading, pathname, portalOnly, router]);
+
+  const value = useMemo(() => ({ client, session, loading, portalOnly }), [client, session, loading, portalOnly]);
 
   if (loading) {
     return <main className="auth-screen"><div className="auth-loading"><Activity size={22} />Loading your workspace…</div></main>;
@@ -137,7 +161,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
 
   return (
     <SupabaseContext.Provider value={value}>
-      {client && !session && !pathname.startsWith("/portal") ? <AuthenticationScreen client={client} /> : children}
+      {client && !session && !pathname.startsWith("/portal") ? <AuthenticationScreen client={client} /> : portalOnly && pathname !== "/portal" ? <main className="auth-screen"><div className="auth-loading">Opening your client portal…</div></main> : children}
     </SupabaseContext.Provider>
   );
 }

@@ -27,7 +27,9 @@ function ClientAuth({ client }: { client: NonNullable<ReturnType<typeof useSupab
     const values = new FormData(event.currentTarget);
     const email = String(values.get("email")).trim();
     const password = String(values.get("password"));
-    const result = signUp ? await client.auth.signUp({ email, password }) : await client.auth.signInWithPassword({ email, password });
+    const result = signUp
+      ? await client.auth.signUp({ email, password, options: { data: { account_type: "client" } } })
+      : await client.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (result.error) { setError(result.error.message); return; }
     if (signUp && !result.data.session) setMessage("Account created. Confirm your email, then return here to sign in.");
