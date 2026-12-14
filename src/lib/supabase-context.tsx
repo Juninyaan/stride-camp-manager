@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { Activity, ArrowRight, LockKeyhole, Mail } from "lucide-react";
@@ -77,13 +78,14 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
           <button className="primary-button auth-submit" disabled={busy} type="submit">{busy ? "Please wait…" : isSignUp ? "Create account" : "Sign in"}<ArrowRight size={16} /></button>
         </form>
         <p className="auth-toggle">{isSignUp ? "Already have an account?" : "New to Stride?"}<button onClick={() => { setIsSignUp(!isSignUp); setError(""); setMessage(""); }} type="button">{isSignUp ? "Sign in" : "Create an account"}</button></p>
-        <p className="auth-footnote">Your camp data is private to your account.</p>
+        <p className="auth-footnote">Your camp data is private to your account. <a href="/portal">Open client portal</a></p>
       </section>
     </main>
   );
 }
 
 export function SupabaseProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -135,7 +137,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
 
   return (
     <SupabaseContext.Provider value={value}>
-      {client && !session ? <AuthenticationScreen client={client} /> : children}
+      {client && !session && !pathname.startsWith("/portal") ? <AuthenticationScreen client={client} /> : children}
     </SupabaseContext.Provider>
   );
 }

@@ -793,6 +793,7 @@ function AthleteRecords() {
             <>
               {filterCamp && <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link>}
               {selected && <Link className="secondary-button" href="#client-report"><BarChart3 size={15} />View report</Link>}
+              <Link className="secondary-button" href="/portal/approvals">Portal approvals</Link>
               <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add client</Link>
             </>
           }
