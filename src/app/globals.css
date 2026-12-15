@@ -1555,6 +1555,15 @@ body, .app-shell, .main-content, .dashboard-content {
 .portal-approval-select { display: grid; gap: 6px; min-width: min(380px, 100%); font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 .portal-approval-select select { min-height: 40px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--text-primary); font: inherit; }
 .status-pill-warning { color: #8a5b00; background: #fff3ce; border-color: #f1d889; }
+.portal-medical-review-queue { margin-top: 18px; }
+.portal-medical-review-list { display: grid; gap: 8px; }
+.portal-medical-review-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--border); }
+.portal-medical-review-row > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.portal-medical-review-row strong { color: var(--text-primary); font-size: 13px; }
+.portal-medical-review-row span:not(.status-pill) { color: var(--text-secondary); font-size: 11px; }
+.portal-medical-review-status { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.status-pill-success { color: #bfe5b3; background: #203923; border-color: #4b7d4f; }
+@media (max-width: 620px) { .portal-medical-review-row { align-items: flex-start; flex-direction: column; }.portal-medical-review-status { justify-content: flex-start; } }
 @media (max-width: 760px) {
   .portal-approval-heading, .portal-approval-body { flex-direction: column; }
   .portal-approval-select { width: 100%; min-width: 0; }

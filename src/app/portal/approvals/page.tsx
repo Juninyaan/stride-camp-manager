@@ -8,12 +8,14 @@ import { useSupabase } from "@/lib/supabase-context";
 
 type Candidate = { id: string; first_name: string; last_name: string | null; phone: string | null };
 type Request = { id: string; email: string; first_name: string; last_name: string | null; phone: string; date_of_birth: string | null; status: string; created_at: string; suggested_matches: Candidate[] };
+type MedicalReview = { id: string; participant_id: string; full_legal_name: string; preferred_name: string | null; submitted_at: string | null; updated_at: string; medical_clearance_status: "not_required" | "required" | "submitted" | "approved" | "rejected"; medically_fit_for_exercise: boolean };
 
 const nameOf = (person: Candidate | Request) => [person.first_name, person.last_name].filter(Boolean).join(" ");
 
 export default function PortalApprovalsPage() {
   const { client } = useSupabase();
   const [requests, setRequests] = useState<Request[]>([]);
+  const [medicalReviews, setMedicalReviews] = useState<MedicalReview[]>([]);
   const [participants, setParticipants] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -28,8 +30,9 @@ export default function PortalApprovalsPage() {
       client.rpc("list_client_portal_requests"),
       client.from("participants").select("id, first_name, last_name, phone").is("archived_at", null).order("first_name", { ascending: true }),
     ]);
-    if (requestResult.error || participantResult.error) { setError((requestResult.error || participantResult.error)?.message || "Could not load portal approvals"); setLoading(false); return; }
-    setRequests((requestResult.data ?? []) as Request[]); setParticipants((participantResult.data ?? []) as Candidate[]); setLoading(false);
+    const medicalResult = await client.from("client_portal_medical_intakes").select("id, participant_id, full_legal_name, preferred_name, submitted_at, updated_at, medical_clearance_status, medically_fit_for_exercise").not("submitted_at", "is", null).order("submitted_at", { ascending: true });
+    if (requestResult.error || participantResult.error || medicalResult.error) { setError((requestResult.error || participantResult.error || medicalResult.error)?.message || "Could not load portal approvals"); setLoading(false); return; }
+    setRequests((requestResult.data ?? []) as Request[]); setParticipants((participantResult.data ?? []) as Candidate[]); setMedicalReviews((medicalResult.data ?? []) as MedicalReview[]); setLoading(false);
   }
 
   // Defer the initial fetch so the auth/provider render settles first.
@@ -56,6 +59,10 @@ export default function PortalApprovalsPage() {
       {error && <p className="camp-alert camp-alert-error" role="alert">{error}</p>}
       {notice && <p className="camp-alert camp-alert-success" role="status">{notice}</p>}
       {loading ? <div className="panel"><div className="empty-state"><Clock3 size={18} />Loading approval requests…</div></div> : error ? null : requests.length === 0 ? <div className="panel"><div className="empty-state"><Check size={18} />No pending client login requests.</div></div> : <div className="portal-approval-list">{requests.map((request) => <article className="panel portal-approval-card" key={request.id}><div className="portal-approval-heading"><div><p className="eyebrow">NEW LOGIN REQUEST</p><h2>{nameOf(request)}</h2><p>{request.email} · {request.phone}</p></div><span className="status-pill status-pill-warning">Pending review</span></div><div className="portal-approval-body"><div><p className="field-hint">Phone matches are suggestions only. Confirm with the client before linking.</p>{request.suggested_matches.length > 0 && <div className="portal-match-hint"><Link2 size={15} />{request.suggested_matches.length} possible phone match{request.suggested_matches.length === 1 ? "" : "es"}: {request.suggested_matches.map(nameOf).join(", ")}</div>}</div><label className="portal-approval-select">Existing client record<select value={selected[request.id] || request.suggested_matches[0]?.id || ""} onChange={(event) => setSelected((current) => ({ ...current, [request.id]: event.target.value }))}><option value="">Choose a client to link</option>{participants.map((person) => <option key={person.id} value={person.id}>{nameOf(person)}{person.phone ? ` · ${person.phone}` : ""}</option>)}</select></label></div><div className="modal-actions"><button className="secondary-button" disabled={busy === request.id} onClick={() => void review(request, "reject")} type="button"><X size={15} />Reject</button><button className="primary-button" disabled={busy === request.id || !(selected[request.id] || request.suggested_matches[0]?.id)} onClick={() => void review(request, "approve")} type="button"><UserRound size={15} />{busy === request.id ? "Saving…" : "Approve and link"}</button></div></article>)}</div>}
+      <section className="panel portal-medical-review-queue">
+        <div className="panel-heading"><div><p className="eyebrow">MEDICAL INTAKE REVIEWS</p><h2>Submitted client medical forms</h2><p>Review submitted medical information and any HIIT clearance from the client record.</p></div><ShieldCheck size={18} /></div>
+        {medicalReviews.length === 0 ? <div className="empty-state"><Check size={18} />No submitted medical forms waiting for review.</div> : <div className="portal-medical-review-list">{medicalReviews.map((review) => <article className="portal-medical-review-row" key={review.id}><div><strong>{review.preferred_name || review.full_legal_name || "Client"}</strong><span>Submitted {review.submitted_at ? new Date(review.submitted_at).toLocaleDateString() : "—"}</span></div><div className="portal-medical-review-status"><span className={`status-pill ${review.medically_fit_for_exercise ? "status-pill-success" : review.medical_clearance_status === "submitted" ? "status-pill-warning" : ""}`}>{review.medically_fit_for_exercise ? "Medically fit" : review.medical_clearance_status === "submitted" ? "HIIT letter submitted" : "Intake submitted"}</span><a className="row-edit" href={`/participants?id=${review.participant_id}`}>Review client</a></div></article>)}</div>}
+      </section>
     </div>
   </AppShell>;
 }
