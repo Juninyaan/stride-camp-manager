@@ -70,3 +70,33 @@ $$;
 
 revoke all on function public.approve_client_portal_request(uuid, uuid) from public, anon;
 grant execute on function public.approve_client_portal_request(uuid, uuid) to authenticated;
+
+-- Backfill requests that were approved before this merge function was deployed.
+update public.participants p
+   set first_name = coalesce(nullif(trim(r.first_name), ''), p.first_name),
+       last_name = coalesce(nullif(trim(r.last_name), ''), p.last_name),
+       email = coalesce(nullif(trim(r.email), ''), p.email),
+       phone = coalesce(nullif(trim(r.phone), ''), p.phone),
+       date_of_birth = coalesce(r.date_of_birth, p.date_of_birth),
+       blood_type = coalesce(nullif(trim(r.blood_type), ''), p.blood_type),
+       allergies = coalesce(nullif(trim(r.allergies), ''), p.allergies),
+       medical_conditions = coalesce(nullif(trim(r.medical_conditions), ''), p.medical_conditions),
+       medications = coalesce(nullif(trim(r.medications), ''), p.medications),
+       emergency_contact_name = coalesce(nullif(trim(r.emergency_contact_name), ''), p.emergency_contact_name),
+       emergency_contact_phone = coalesce(nullif(trim(r.emergency_contact_phone), ''), p.emergency_contact_phone)
+  from public.client_portal_requests r
+ where r.status = 'approved' and r.matched_participant_id = p.id;
+
+update public.client_portal_profiles cp
+   set user_id = r.user_id,
+       phone = coalesce(nullif(r.phone, ''), cp.phone),
+       date_of_birth = coalesce(r.date_of_birth, cp.date_of_birth),
+       blood_type = coalesce(nullif(r.blood_type, ''), cp.blood_type),
+       allergies = coalesce(nullif(r.allergies, ''), cp.allergies),
+       medical_conditions = coalesce(nullif(r.medical_conditions, ''), cp.medical_conditions),
+       medications = coalesce(nullif(r.medications, ''), cp.medications),
+       emergency_contact_name = coalesce(nullif(r.emergency_contact_name, ''), cp.emergency_contact_name),
+       emergency_contact_phone = coalesce(nullif(r.emergency_contact_phone, ''), cp.emergency_contact_phone),
+       updated_at = now()
+  from public.client_portal_requests r
+ where r.status = 'approved' and r.matched_participant_id = cp.participant_id;
