@@ -7,7 +7,7 @@ import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { ParticipantImport } from "@/components/participant-import";
-import { Activity, ArrowRight, BarChart3, CalendarDays, Check, HeartPulse, Plus, Printer, Search, Tag, UserPlus, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, Check, FileText, HeartPulse, Plus, Printer, Search, Tag, UserPlus, X } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   addDays,
@@ -60,11 +60,13 @@ type MembershipAuditEntry = {
 };
 type MeasurementMetric = "weight" | "bmi" | "bodyFat" | "waist" | "hip" | "chest" | "arm" | "thigh" | "heartRate" | "systolic" | "diastolic";
 type PortalMedicalIntake = {
+  id: string;
   full_legal_name: string; preferred_name: string | null; date_of_birth: string | null; phone: string | null; email: string | null;
   bootcamp_or_cohort: string | null; start_date: string | null; blood_type: string | null; occupation: string | null;
   emergency_contact_1_name: string; emergency_contact_1_phone: string; emergency_contact_1_relationship: string | null;
   emergency_contact_2_name: string | null; emergency_contact_2_phone: string | null; emergency_contact_2_relationship: string | null;
   health_answers: Record<string, string>; other_medical_conditions: string | null; consent_accepted: boolean; submitted_at: string | null; updated_at: string;
+  medical_clearance_status: "not_required" | "required" | "submitted" | "approved" | "rejected"; medical_clearance_notes: string | null; clearance_file_path: string | null; clearance_file_name: string | null; clearance_file_type: string | null; clearance_file_size_bytes: number | null; medically_fit_for_exercise: boolean;
 };
 const portalHealthQuestionLabels: Record<string, string> = {
   chest_pain: "Chest pain or pressure during exercise", dizziness: "Unexplained dizziness, fainting, or blackout during exercise",
@@ -107,6 +109,7 @@ function AthleteRecords() {
   const [measurementMetric, setMeasurementMetric] = useState<MeasurementMetric>("weight");
   const [portalIntake, setPortalIntake] = useState<PortalMedicalIntake | null>(null);
   const [portalIntakeLoading, setPortalIntakeLoading] = useState(false);
+  const [portalMedicalBusy, setPortalMedicalBusy] = useState(false);
 
   useEffect(() => {
     if (!client || !session) return;
@@ -149,10 +152,27 @@ function AthleteRecords() {
     if (!liveClient || !selectedId) { setPortalIntake(null); return; }
     let current = true;
     setPortalIntakeLoading(true);
-    liveClient.from("client_portal_medical_intakes").select("full_legal_name, preferred_name, date_of_birth, phone, email, bootcamp_or_cohort, start_date, blood_type, occupation, emergency_contact_1_name, emergency_contact_1_phone, emergency_contact_1_relationship, emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship, health_answers, other_medical_conditions, consent_accepted, submitted_at, updated_at").eq("participant_id", selectedId).maybeSingle()
+    liveClient.from("client_portal_medical_intakes").select("id, full_legal_name, preferred_name, date_of_birth, phone, email, bootcamp_or_cohort, start_date, blood_type, occupation, emergency_contact_1_name, emergency_contact_1_phone, emergency_contact_1_relationship, emergency_contact_2_name, emergency_contact_2_phone, emergency_contact_2_relationship, health_answers, other_medical_conditions, consent_accepted, submitted_at, updated_at, medical_clearance_status, medical_clearance_notes, clearance_file_path, clearance_file_name, clearance_file_type, clearance_file_size_bytes, medically_fit_for_exercise").eq("participant_id", selectedId).maybeSingle()
       .then(({ data, error }) => { if (!current) return; if (error) setPageError(`Could not load portal intake: ${error.message}`); setPortalIntake((data as PortalMedicalIntake | null) ?? null); setPortalIntakeLoading(false); });
     return () => { current = false; };
   }, [liveClient, selectedId]);
+
+  async function reviewPortalMedical(status: "required" | "approved" | "rejected") {
+    if (!liveClient || !portalIntake || !selected) return;
+    const note = status === "required" ? "Please upload a doctor consent letter for HIIT exercise." : status === "rejected" ? "Please upload a clearer or updated doctor consent letter." : null;
+    setPortalMedicalBusy(true); setPageError("");
+    const result = await liveClient.rpc("review_client_medical_clearance", { p_intake_id: portalIntake.id, p_status: status, p_notes: note });
+    if (result.error) { setPageError(`Could not update medical clearance: ${result.error.message}`); setPortalMedicalBusy(false); return; }
+    setPortalMedicalBusy(false);
+    setPortalIntake((current) => current ? { ...current, medical_clearance_status: status, medical_clearance_notes: note, medically_fit_for_exercise: status === "approved" } : current);
+  }
+
+  async function viewClearanceLetter() {
+    if (!liveClient || !portalIntake?.clearance_file_path) return;
+    const result = await liveClient.storage.from("medical-clearance").createSignedUrl(portalIntake.clearance_file_path, 300);
+    if (result.error) { setPageError(`Could not open the doctor letter: ${result.error.message}`); return; }
+    window.open(result.data.signedUrl, "_blank", "noopener,noreferrer");
+  }
 
   useEffect(() => {
     if (!modal) return;
@@ -912,6 +932,8 @@ function AthleteRecords() {
                     <div className="portal-intake-other"><h3>Other medical conditions</h3><p>{portalIntake.other_medical_conditions || "—"}</p><small>{portalIntake.consent_accepted ? `Consent accepted · submitted ${portalIntake.submitted_at ? formatDateYear(portalIntake.submitted_at) : "—"}` : "Consent not accepted"}</small></div>
                   </div>}
                 </section>
+
+                {portalIntake && <section className="panel portal-medical-clearance-review"><div className="panel-heading"><div><p className="eyebrow">HIIT MEDICAL CLEARANCE</p><h2>{portalIntake.medically_fit_for_exercise ? "Medically fit for exercise" : portalIntake.medical_clearance_status === "required" ? "Waiting for doctor letter" : portalIntake.medical_clearance_status === "submitted" ? "Doctor letter ready for review" : portalIntake.medical_clearance_status === "rejected" ? "Letter needs replacement" : "No clearance requested"}</h2><p>{portalIntake.medical_clearance_notes || "Request and review a doctor’s consent letter before allowing HIIT workouts."}</p></div><HeartPulse size={18} /></div><div className="portal-medical-clearance-actions">{portalIntake.clearance_file_path && <button className="secondary-button small-button" disabled={portalMedicalBusy} onClick={() => void viewClearanceLetter()} type="button"><FileText size={14} />View doctor letter</button>}{!portalIntake.medically_fit_for_exercise && <button className="secondary-button small-button" disabled={portalMedicalBusy} onClick={() => void reviewPortalMedical("required")} type="button">Request doctor clearance</button>}{portalIntake.medical_clearance_status === "submitted" && <><button className="primary-button small-button" disabled={portalMedicalBusy} onClick={() => void reviewPortalMedical("approved")} type="button"><Check size={14} />Approve medically fit</button><button className="secondary-button small-button" disabled={portalMedicalBusy} onClick={() => void reviewPortalMedical("rejected")} type="button"><X size={14} />Reject letter</button></>}</div></section>}
 
                 <section className="stats-grid" aria-label="Athlete summary">
                   <article className="stat-card">

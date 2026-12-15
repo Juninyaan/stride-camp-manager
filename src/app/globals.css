@@ -1441,7 +1441,22 @@ body, .app-shell, .main-content, .dashboard-content {
 .client-health-options label, .client-consent-check { color: #35463a; }
 .client-intake-consent { border-color: #d9c779; background: linear-gradient(120deg, #fffefa, #f8f0d0); }
 .client-profile-actions { padding-top: 12px; }
+.client-clearance-panel { border-color: #b89a3d; background: #211f17; color: #f5f0df; }
+.client-clearance-panel .client-panel-heading h2, .client-clearance-panel .client-panel-heading p:not(.eyebrow) { color: #f5f0df; }
+.client-clearance-panel .client-panel-heading > svg { color: #e2b93f; }
+.client-file-field { display: grid; gap: 8px; color: #f5f0df; font-size: 13px; font-weight: 700; }
+.client-file-field input { padding: 10px; border: 1px dashed #c7ad55; border-radius: 9px; background: #2d2a1e; color: #f5f0df; }
+.client-file-field small, .client-clearance-status { color: #c9c1a7; font-size: 12px; }
+.portal-medical-clearance-review { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.portal-medical-clearance-review .panel-heading { margin-bottom: 0; }
+.portal-medical-clearance-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.client-medical-fit-badge { display: inline-flex; align-items: center; gap: 7px; width: fit-content; margin: -12px 0 16px; padding: 8px 11px; border: 1px solid #554b27; border-radius: 999px; background: #292516; color: #e6d693; font-size: 11px; font-weight: 750; }
+.client-medical-fit-badge svg { color: #e2b93f; }
+.client-medical-fit { border-color: #7b9d56; background: #1e2d20; color: #c8e7b1; }
+.client-medical-fit svg { color: #9bca76; }
+.client-medical-review { border-color: #b18b24; background: #2c2817; color: #f0d778; }
 @media (max-width: 760px) { .client-portal-content { padding-top: 24px; } .client-welcome { padding: 20px; } .client-intake-form .client-portal-panel { padding: 19px; } }
+@media (max-width: 700px) { .portal-medical-clearance-review { align-items: stretch; flex-direction: column; } .portal-medical-clearance-actions { justify-content: flex-start; } }
 .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .report-panel { min-width: 0; overflow: hidden; padding: 17px; }
 .report-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
@@ -1544,3 +1559,58 @@ body, .app-shell, .main-content, .dashboard-content {
   .portal-approval-heading, .portal-approval-body { flex-direction: column; }
   .portal-approval-select { width: 100%; min-width: 0; }
 }
+
+/* Client-facing portal: match the staff workspace's focused Stride dark theme. */
+.client-auth-screen,
+.client-portal {
+  --client-bg: #0b0b0b;
+  --client-surface: #171717;
+  --client-surface-raised: #1d1d1d;
+  --client-line: #303030;
+  --client-text: #f5f0e5;
+  --client-muted: #b7ad9a;
+  --client-gold: #e2b93f;
+}
+.client-auth-screen { background: radial-gradient(circle at 12% 8%, #e2b93f1c 0 12%, transparent 33%), var(--client-bg); color: var(--client-text); }
+.client-auth-screen::before { border-color: #e2b93f44; box-shadow: 0 0 0 26px #e2b93f0d, 0 0 0 52px #e2b93f08; }
+.client-auth-card { border-color: var(--client-line); background: var(--client-surface); box-shadow: 0 24px 70px #00000066; }
+.client-auth-card .client-brand, .client-portal-header .client-brand { color: var(--client-text); }
+.client-auth-card .brand-light, .client-portal-header .brand-light { color: var(--client-gold); }
+.client-auth-card h1, .client-welcome h1 { color: var(--client-text); }
+.client-auth-card > p:not(.eyebrow):not(.auth-toggle):not(.client-auth-note), .client-welcome p:not(.eyebrow) { color: var(--client-muted); }
+.client-auth-card .auth-form label, .client-intake-grid label, .client-profile-form label { color: var(--client-muted); }
+.client-auth-card input, .client-auth-card select, .client-auth-card textarea,
+.client-intake-grid input, .client-intake-grid select, .client-profile-form input,
+.client-profile-form select, .client-profile-form textarea, .client-intake-wide textarea,
+.client-health-question-list textarea { border-color: #404040; background: #101010; color: var(--client-text); }
+.client-auth-card input:focus, .client-auth-card select:focus, .client-intake-grid input:focus,
+.client-intake-grid select:focus, .client-profile-form input:focus, .client-profile-form select:focus,
+.client-profile-form textarea:focus, .client-intake-wide textarea:focus,
+.client-health-question-list textarea:focus { border-color: var(--client-gold); background: #141414; box-shadow: 0 0 0 3px #e2b93f2e; }
+.client-portal { background: var(--client-bg); color: var(--client-text); }
+.client-portal-header { border-bottom-color: #282828; background: var(--client-bg); box-shadow: none; }
+.client-portal-content { padding-top: 34px; }
+.client-welcome, .client-summary-card, .client-portal-panel, .client-intake-hero { border-color: var(--client-line); background: var(--client-surface); box-shadow: none; }
+.client-welcome { padding: 24px 26px; }
+.client-summary-card strong, .client-session-row strong, .client-payment-row strong, .client-panel-heading h2,
+.client-summary-card span:not(.client-summary-icon), .client-session-row span, .client-session-row small,
+.client-payment-row span, .client-empty, .client-panel-heading p:not(.eyebrow) { color: var(--client-text); }
+.client-summary-card small, .client-panel-heading .eyebrow { color: var(--client-muted); }
+.client-summary-icon, .client-session-date { background: #342d17; color: var(--client-gold); }
+.client-session-row, .client-payment-row, .client-health-question-list fieldset { border-color: #333; background: var(--client-surface-raised); }
+.client-session-row:hover, .client-payment-row:hover { border-color: #665822; background: #242116; }
+.client-intake-hero { border-color: #6e5a1e; background: linear-gradient(120deg, #171717, #242014); }
+.client-intake-form .client-panel-heading { border-bottom-color: #333; }
+.client-health-question-list legend, .client-health-options label, .client-consent-check { color: var(--client-text); }
+.client-intake-consent { border-color: #6e5a1e; background: #242014; }
+.client-profile-form input, .client-profile-form select, .client-profile-form textarea { border-color: #404040; background: #101010; color: var(--client-text); }
+.client-medical-fit-badge { margin-top: 0; }
+.client-payment-paid { background: #1d3324; color: #a8d18d !important; }
+.client-payment-unpaid, .client-payment-pending { background: #342d17; color: #e6d693 !important; }
+.client-payment-expired { background: #3b2020; color: #f1a6a6 !important; }
+.client-portal .secondary-button { border-color: #454545; background: #202020; color: var(--client-text); }
+.client-portal .secondary-button:hover { border-color: var(--client-gold); background: #2a2618; }
+.client-portal .primary-button { background: var(--client-gold); color: #241f10; }
+.client-portal .primary-button:hover { background: #efc94f; }
+.client-portal .camp-alert { border-color: #6e5a1e; background: #242014; color: var(--client-text); }
+@media (max-width: 760px) { .client-welcome { padding: 20px; } }
