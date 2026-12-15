@@ -8,6 +8,7 @@
 }
 
 .client-intake-page .client-portal-content { max-width: 920px; }
+.client-portal-header-actions { display: flex; align-items: center; gap: 8px; }
 .client-intake-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 18px; padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .client-intake-hero h1 { margin: 4px 0 8px; }
 .client-intake-hero p:not(.eyebrow) { max-width: 680px; margin: 0; color: var(--text-secondary); }
@@ -40,6 +41,7 @@
 .portal-intake-other { padding-top: 4px; }
 .portal-intake-other small { display: block; margin-top: 10px; color: var(--text-secondary); }
 @media (max-width: 760px) {
+  .client-portal-header-actions { flex-wrap: wrap; justify-content: flex-end; }
   .client-intake-grid, .portal-intake-staff-grid, .portal-intake-staff-contacts { grid-template-columns: 1fr; }
   .client-intake-hero { padding: 18px; }
   .portal-intake-health-review > div { grid-template-columns: 1fr; }
