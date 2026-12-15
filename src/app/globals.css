@@ -1398,6 +1398,50 @@ body, .app-shell, .main-content, .dashboard-content {
 @media (max-width: 520px) { .client-auth-card { padding: 24px 20px; }.client-profile-form { grid-template-columns: 1fr; }.client-profile-wide, .client-profile-actions { grid-column: auto; }.client-profile-actions { align-items: flex-start; flex-direction: column; }.client-profile-actions .primary-button { width: 100%; justify-content: center; } }
 .report-month-select { margin: 0; }
 .report-month-select input { min-height: 36px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--text-primary); padding: 0 9px; }
+
+/* Client portal: Stride's dark evergreen, warm gold, and clean paper surfaces. */
+.client-auth-screen, .client-portal { --stride-ink: #17221d; --stride-evergreen: #1d3028; --stride-gold: #e2b93f; --stride-paper: #fbfaf6; --stride-muted: #65736a; --stride-line: #e5e8df; }
+.client-auth-screen { position: relative; overflow: hidden; background: radial-gradient(circle at 12% 12%, #e9d07833 0 14%, transparent 34%), linear-gradient(135deg, #17221d 0%, #1d3028 55%, #2b4638 100%); }
+.client-auth-screen::before { position: absolute; width: 330px; height: 330px; right: -120px; bottom: -130px; border: 1px solid #e2b93f55; border-radius: 50%; box-shadow: 0 0 0 26px #e2b93f0d, 0 0 0 52px #e2b93f08; content: ""; }
+.client-auth-card { position: relative; border: 1px solid #ffffff1a; border-radius: 22px; background: #fbfaf6; box-shadow: 0 26px 80px #07100b66; }
+.client-auth-card .client-brand, .client-portal-header .client-brand { color: var(--stride-evergreen); letter-spacing: -.6px; }
+.client-auth-card .brand-mark, .client-portal-header .brand-mark { background: var(--stride-gold); color: var(--stride-ink); }
+.client-auth-card .brand-light, .client-portal-header .brand-light { color: #8a7650; }
+.client-auth-card h1, .client-welcome h1 { color: var(--stride-ink); letter-spacing: -.7px; }
+.client-auth-icon { background: #f4e7b2; color: #8a6b13; }
+.client-auth-card > p:not(.eyebrow):not(.auth-toggle):not(.client-auth-note) { color: var(--stride-muted); font-size: 13px; }
+.client-auth-card .eyebrow, .client-intake-hero .eyebrow { color: #8a6b13; }
+.client-auth-card .auth-form label, .client-intake-grid label, .client-profile-form label { color: #4f5e54; font-size: 12px; }
+.client-auth-card input, .client-auth-card select, .client-auth-card textarea, .client-intake-grid input, .client-intake-grid select, .client-profile-form input, .client-profile-form select, .client-profile-form textarea, .client-intake-wide textarea, .client-health-question-list textarea { min-height: 42px; border: 1px solid #d9dfd5; border-radius: 9px; background: #fffefa; color: var(--stride-ink); outline: none; transition: border-color .18s, box-shadow .18s, background .18s; }
+.client-auth-card input:focus, .client-auth-card select:focus, .client-intake-grid input:focus, .client-intake-grid select:focus, .client-profile-form input:focus, .client-profile-form select:focus, .client-profile-form textarea:focus, .client-intake-wide textarea:focus, .client-health-question-list textarea:focus { border-color: #c49b27; box-shadow: 0 0 0 3px #e2b93f2e; background: #fff; }
+.client-auth-card .primary-button, .client-intake-form .primary-button { background: var(--stride-gold); color: #241f10; box-shadow: 0 8px 18px #b58b2026; }
+.client-auth-card .primary-button:hover, .client-intake-form .primary-button:hover { background: #edc64f; }
+.client-portal { background: var(--stride-paper); color: var(--stride-ink); }
+.client-portal-header { min-height: 72px; border-bottom-color: #dfe4da; background: #fffefa; box-shadow: 0 2px 14px #1d30280b; }
+.client-portal-content { padding-top: 42px; }
+.client-welcome { padding: 24px 26px; border: 1px solid #e5e1d4; border-radius: 18px; background: linear-gradient(120deg, #fffefa, #f5f0dc); box-shadow: 0 10px 30px #1d30280b; }
+.client-welcome h1 { margin-top: 7px; font-size: clamp(28px, 4vw, 38px); }
+.client-welcome p:not(.eyebrow) { color: var(--stride-muted); font-size: 13px; }
+.client-avatar { background: var(--stride-evergreen); color: var(--stride-gold); box-shadow: 0 0 0 6px #e2b93f2b; }
+.client-summary-card, .client-portal-panel, .client-intake-hero { border-color: var(--stride-line); border-radius: 16px; background: #fffefa; box-shadow: 0 7px 22px #1d302808; }
+.client-summary-card { padding: 18px; }
+.client-summary-icon, .client-session-date { background: #f4e7b2; color: #8a6b13; }
+.client-summary-card small, .client-panel-heading .eyebrow { color: #8a7650; }
+.client-summary-card strong, .client-session-row strong, .client-payment-row strong, .client-panel-heading h2 { color: var(--stride-ink); }
+.client-panel-heading > svg { color: #b18b24; }
+.client-session-row, .client-payment-row, .client-health-question-list fieldset { border-color: #ece9df; background: #fffefa; }
+.client-session-row:hover, .client-payment-row:hover { border-color: #d7bd67; background: #fffdf5; }
+.client-session-row span, .client-session-row small, .client-payment-row span, .client-empty, .client-panel-heading p:not(.eyebrow) { color: var(--stride-muted); }
+.client-intake-hero { border-color: #d9c779; background: linear-gradient(120deg, #fffefa, #f7efc9); }
+.client-intake-hero > svg { flex: none; padding: 12px; border-radius: 12px; background: var(--stride-evergreen); color: var(--stride-gold); }
+.client-intake-form .client-portal-panel { padding: 25px; }
+.client-intake-form .client-panel-heading { padding-bottom: 13px; border-bottom: 1px solid #eee9d9; }
+.client-health-question-list fieldset { padding: 17px; }
+.client-health-question-list legend { color: var(--stride-ink); line-height: 1.45; }
+.client-health-options label, .client-consent-check { color: #35463a; }
+.client-intake-consent { border-color: #d9c779; background: linear-gradient(120deg, #fffefa, #f8f0d0); }
+.client-profile-actions { padding-top: 12px; }
+@media (max-width: 760px) { .client-portal-content { padding-top: 24px; } .client-welcome { padding: 20px; } .client-intake-form .client-portal-panel { padding: 19px; } }
 .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .report-panel { min-width: 0; overflow: hidden; padding: 17px; }
 .report-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
