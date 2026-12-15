@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type MouseEvent as ReactMouseEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { X } from "lucide-react";
 import { escapeCsvCell } from "@/lib/csv";
 import { importColumns, parseParticipantCsv, type ImportRow } from "@/lib/participant-csv";
 import type { Camp, Participant, Registration } from "@/lib/camp-model";
@@ -20,6 +21,24 @@ export function ParticipantImport({ client, camps, participants, registrations, 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, open]);
+
+  function close() {
+    if (!busy) setOpen(false);
+  }
+
+  function closeOnBackdrop(event: ReactMouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) close();
+  }
 
   function download(mode: "template" | "camp" | "all") {
     const selected = registrations.filter((item) => item.campId === campId);
@@ -85,8 +104,16 @@ export function ParticipantImport({ client, camps, participants, registrations, 
   }
 
   return (
-    <section className="panel detail-panel" aria-label="Bulk athlete import">
-      <div className="panel-heading"><div><h2>Bulk athlete import</h2><p>Choose a camp, then upload a CSV to create or update athletes and their enrollment and payment status. Last names may be blank for athletes who use a single name.</p></div></div>
+    <>
+      <button type="button" className="secondary-button bulk-add-button" onClick={() => setOpen(true)}>
+        Bulk add athletes
+      </button>
+      {open && <div className="modal-backdrop" onMouseDown={closeOnBackdrop}>
+        <section className="camp-modal bulk-import-modal" aria-labelledby="bulk-import-title" aria-modal="true" role="dialog">
+          <div className="modal-heading">
+            <div><h2 id="bulk-import-title">Bulk athlete import</h2><p>Choose a camp, then upload a CSV to create or update athletes and their enrollment and payment status.</p></div>
+            <button className="icon-button" aria-label="Close bulk athlete import" onClick={close} type="button"><X size={19} /></button>
+          </div>
       <div className="camp-form">
         <label>Camp<select value={campId} disabled={busy} onChange={(event) => { setCampId(event.target.value); setRows([]); setNotice(""); }}><option value="">Select a camp</option>{camps.map((camp) => <option value={camp.id} key={camp.id}>{camp.name} ({camp.startDate} – {camp.endDate})</option>)}</select></label>
         <div className="panel-actions">
@@ -103,7 +130,9 @@ export function ParticipantImport({ client, camps, participants, registrations, 
         {error && <p className="camp-alert" role="alert">{error}</p>}
         {notice && <p className="camp-alert camp-alert-info" role="status">{notice}</p>}
         <div><button type="button" className="primary-button" disabled={!client || !campId || !rows.length || busy} onClick={submit}>{busy ? "Importing…" : `Import into ${camps.find((camp) => camp.id === campId)?.name ?? "camp"}`}</button></div>
-      </div>
-    </section>
+          </div>
+        </section>
+      </div>}
+    </>
   );
 }
