@@ -37,7 +37,7 @@ function matchesFilter(registration: Registration, filter: PaymentFilter) {
 
 export default function PaymentsPage() {
   const { data, loading, error, client } = useCampWorkspace();
-  const [view, setView] = useState<"monthly" | "registrations">("monthly");
+  const [view, setView] = useState<"monthly" | "registrations">("registrations");
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [campFilter, setCampFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -79,7 +79,7 @@ export default function PaymentsPage() {
         </div>
 
         {view === "monthly" ? (
-          <MonthlyPaymentManager camps={data.camps} participants={data.participants} payments={data.monthlyPayments} client={client} />
+          data.monthlyPayments.length ? <MonthlyPaymentManager camps={data.camps} participants={data.participants} payments={data.monthlyPayments} client={client} /> : <section className="panel payment-empty-guidance"><div className="empty-state"><CreditCard size={20} /><strong>No monthly billing records yet</strong><span>Camp registration payments are available in the Camp registrations view.</span><button className="primary-button small-button" onClick={() => setView("registrations")} type="button">View registration payments <ArrowRight size={14} /></button></div></section>
         ) : (
           <>
         <section className="stats-grid module-stats" aria-label="Payment summary">
