@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Activity, ArrowRight, CalendarDays, CheckCircle2, Clock3, FileText, HeartPulse, LogOut, LockKeyhole, Mail, Save, ShieldCheck, UserRound } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, CheckCircle2, Clock3, FileText, HeartPulse, LogOut, LockKeyhole, Mail, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Participant = { id: string; first_name: string; last_name: string; email: string | null; phone: string | null };
@@ -9,6 +9,7 @@ type Camp = { id: string; name: string; location: string | null; start_date: str
 type Registration = { id: string; camp_id: string; status: string; payment_status: string; amount: number; paid_at: string | null; expires_on: string | null };
 type Session = { id: string; camp_id: string; title: string; starts_at: string; ends_at: string; location: string | null; status: string };
 type Payment = { id: string; camp_id: string; billing_month: string; due_date: string; amount: number; status: string; paid_at: string | null };
+type Vital = { id: string; recorded_on: string; height_cm: number | null; weight_kg: number | null; resting_heart_rate: number | null; systolic: number | null; diastolic: number | null; notes: string | null };
 type Profile = { participant_id: string; user_id: string; phone: string | null; date_of_birth: string | null; blood_type: string | null; allergies: string | null; medical_conditions: string | null; medications: string | null; emergency_contact_name: string | null; emergency_contact_phone: string | null; medical_notes: string | null; updated_at?: string | null };
 type PortalRequest = { id: string; status: "pending" | "approved" | "rejected"; first_name: string; last_name: string | null; phone: string; created_at: string };
 type ClientIntake = {
@@ -35,6 +36,7 @@ const intakeHealthQuestions = [
   ["family_history", "Does your family have a history of heart disease or other chronic diseases?"],
   ["allergies", "Do you have any allergies or allergic reactions?"],
 ] as const;
+const healthAnswerLabels: Record<string, string> = Object.fromEntries(intakeHealthQuestions.map(([key, question]) => [key, question]));
 
 const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: process.env.NEXT_PUBLIC_CURRENCY || "MVR" }).format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
@@ -245,6 +247,7 @@ export default function ClientPortalPage() {
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [vitals, setVitals] = useState<Vital[]>([]);
   const [portalRequest, setPortalRequest] = useState<PortalRequest | null>(null);
   const [intake, setIntake] = useState<ClientIntake | null>(null);
   const [editingIntake, setEditingIntake] = useState(false);
@@ -280,12 +283,13 @@ export default function ClientPortalPage() {
       setNotice("");
     }
     if (!intakeResult.data?.submitted_at || !intakeResult.data?.consent_accepted) { setBusy(false); return; }
-    const [profileResult, registrationResult, paymentResult] = await Promise.all([
+    const [profileResult, registrationResult, paymentResult, vitalsResult] = await Promise.all([
       client.from("client_portal_profiles").select("participant_id, user_id, phone, date_of_birth, blood_type, allergies, medical_conditions, medications, emergency_contact_name, emergency_contact_phone, medical_notes, updated_at").eq("user_id", session.user.id).single(),
       client.from("camp_registrations").select("id, camp_id, status, payment_status, amount, paid_at, expires_on").eq("participant_id", participantId).order("registered_at", { ascending: false }),
       client.from("monthly_payments").select("id, camp_id, billing_month, due_date, amount, status, paid_at").eq("participant_id", participantId).order("billing_month", { ascending: false }),
+      client.from("participant_vitals").select("id, recorded_on, height_cm, weight_kg, resting_heart_rate, systolic, diastolic, notes").eq("participant_id", participantId).order("recorded_on", { ascending: true }),
     ]);
-    const failed = [profileResult, registrationResult, paymentResult].find((result) => result.error);
+    const failed = [profileResult, registrationResult, paymentResult, vitalsResult].find((result) => result.error);
     if (failed?.error) { setError(failed.error.message); setBusy(false); return; }
     const nextRegistrations = (registrationResult.data ?? []) as Registration[];
     const campIds = nextRegistrations.map((item) => item.camp_id);
@@ -294,7 +298,7 @@ export default function ClientPortalPage() {
       campIds.length ? client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").in("camp_id", campIds).order("starts_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
     ]);
     if (campResult.error || sessionResult.error) { setError((campResult.error || sessionResult.error)?.message || "Unable to load your schedule"); setBusy(false); return; }
-    setPortalRequest(null); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments((paymentResult.data ?? []) as Payment[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
+    setPortalRequest(null); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments((paymentResult.data ?? []) as Payment[]); setVitals((vitalsResult.data ?? []) as Vital[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
   }
 
   // The loader is intentionally triggered only when auth context changes.
@@ -310,7 +314,18 @@ export default function ClientPortalPage() {
       brand.setAttribute("aria-label", "Go to client portal home");
       brand.addEventListener("click", goHome);
     });
-    return () => brands.forEach((brand) => brand.removeEventListener("click", goHome));
+    const actions = document.querySelector<HTMLElement>(".client-portal-header-actions");
+    const healthLink = actions && !actions.querySelector(".client-health-link") ? document.createElement("a") : null;
+    if (healthLink && actions) {
+      healthLink.className = "secondary-button client-health-link";
+      healthLink.href = "/portal/health";
+      healthLink.textContent = "Health records";
+      actions.insertBefore(healthLink, actions.firstChild);
+    }
+    return () => {
+      brands.forEach((brand) => brand.removeEventListener("click", goHome));
+      healthLink?.remove();
+    };
   }, []);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -341,6 +356,11 @@ export default function ClientPortalPage() {
   const campById = useMemo(() => new Map(camps.map((camp) => [camp.id, camp])), [camps]);
   const upcoming = useMemo(() => sessions.filter((item) => item.status !== "cancelled" && new Date(item.starts_at) >= new Date()).slice(0, 8), [sessions]);
   const nextSession = upcoming[0];
+  const latestVital = vitals[vitals.length - 1];
+  const maxWeight = Math.max(...vitals.map((item) => Number(item.weight_kg) || 0), 1);
+  const submittedAnswers = intake ? intakeHealthQuestions
+    .map(([key]) => ({ key, answer: intake.health_answers?.[key], details: intake.health_answers?.[`${key}_details`] }))
+    .filter((item) => item.answer) : [];
 
   if (loading) return <main className="client-auth-screen"><div className="auth-loading"><Activity size={22} />Loading your portal…</div></main>;
   if (!client) return <main className="client-auth-screen"><section className="client-auth-card"><h1>Client portal unavailable</h1><p>Supabase authentication is not configured.</p></section></main>;

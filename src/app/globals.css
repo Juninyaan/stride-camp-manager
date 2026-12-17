@@ -1558,6 +1558,24 @@ body, .app-shell, .main-content, .dashboard-content {
 .portal-approval-select select { min-height: 40px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--text-primary); font: inherit; }
 .status-pill-warning { color: #8a5b00; background: #fff3ce; border-color: #f1d889; }
 .portal-medical-review-queue { margin-top: 18px; }
+.client-health-grid { margin-top: 16px; }
+.client-health-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; padding: 11px 12px; border: 1px solid #e2d59b; border-radius: 9px; background: #fff8db; color: #6f5916; }
+.client-health-status strong { font-size: 12px; }
+.client-health-status span { color: #8b7b4e; font-size: 10px; }
+.client-health-answer-list { display: grid; gap: 7px; }
+.client-health-answer, .client-health-answer-list > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; padding: 9px 0; border-bottom: 1px solid #ece9df; color: var(--client-text); font-size: 10px; }
+.client-health-answer small, .client-health-answer-list small { grid-column: 1 / -1; color: var(--client-muted); }
+.client-health-note { margin: 13px 0 0; color: var(--client-muted); font-size: 10px; line-height: 1.5; }
+.client-vitals-chart { display: flex; align-items: end; gap: 8px; height: 130px; margin: 18px 0 14px; padding: 10px 4px 0; border-bottom: 1px solid #dfe4dc; }
+.client-vital-bar { display: grid; flex: 1; align-items: end; gap: 6px; min-width: 0; height: 100%; }
+.client-vital-bar span { display: block; min-height: 8px; border-radius: 5px 5px 2px 2px; background: linear-gradient(180deg, #e2b93f, #8d6e16); }
+.client-vital-bar small { overflow: hidden; color: var(--client-muted); font-size: 8px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.client-vitals-latest { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.client-vitals-latest div { display: grid; gap: 4px; padding: 9px; border: 1px solid #ece9df; border-radius: 8px; background: var(--client-surface-raised); }
+.client-vitals-latest small { color: var(--client-muted); font-size: 8px; font-weight: 700; letter-spacing: .55px; }
+.client-vitals-latest strong { color: var(--client-text); font-size: 13px; }
+.client-health-page-actions { display: flex; justify-content: flex-start; margin: 12px 0; }
+@media (max-width: 700px) { .client-health-status { align-items: flex-start; flex-direction: column; }.client-health-grid { grid-template-columns: 1fr; } }
 .portal-medical-review-list { display: grid; gap: 8px; }
 .portal-medical-review-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--border); }
 .portal-medical-review-row > div:first-child { display: grid; gap: 4px; min-width: 0; }

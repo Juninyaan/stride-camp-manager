@@ -15,7 +15,7 @@ type Props = {
 };
 
 export function AppShell({ active, breadcrumb, campCount, athleteCount, search, children }: Props) {
-  const { client, session } = useSupabase();
+  const { client, session, staffAccessStatus } = useSupabase();
   const [navOpen, setNavOpen] = useState(false);
   const email = session?.user.email ?? "";
   const initials = client ? (email.slice(0, 2).toUpperCase() || "AC") : "JD";
@@ -49,7 +49,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
           <div className="nav-section">
             <p className="nav-label">SETTINGS</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
-            <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals</Link>
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals</Link>}
           </div>
         </nav>
 
