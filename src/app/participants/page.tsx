@@ -76,6 +76,13 @@ const portalHealthQuestionLabels: Record<string, string> = {
   conditions: "Blood pressure, cholesterol, diabetes, or heart-related condition", family_history: "Family history of heart disease or chronic disease", allergies: "Allergies or allergic reactions",
 };
 
+const escapeReportHtml = (value: unknown) => String(value ?? "—")
+  .replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;")
+  .replaceAll("'", "&#039;");
+
 const optionalNumber = (value: FormDataEntryValue | null) => {
   const text = String(value ?? "").trim();
   return text ? Number(text) : null;
@@ -182,6 +189,32 @@ function AthleteRecords() {
     const result = await liveClient.storage.from("client-medical-documents").createSignedUrl(path, 300);
     if (result.error) { setPageError(`Could not open ${label}: ${result.error.message}`); return; }
     window.open(result.data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function downloadMedicalReport() {
+    if (!liveClient || !portalIntake || !selected) return;
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) { setPageError("Allow pop-ups to open the medical report."); return; }
+
+    let signatureUrl = "";
+    let clearanceUrl = "";
+    if (portalIntake.signature_file_path) {
+      const result = await liveClient.storage.from("client-medical-documents").createSignedUrl(portalIntake.signature_file_path, 600);
+      if (!result.error) signatureUrl = result.data.signedUrl;
+    }
+    if (portalIntake.clearance_file_path) {
+      const result = await liveClient.storage.from("medical-clearance").createSignedUrl(portalIntake.clearance_file_path, 600);
+      if (!result.error) clearanceUrl = result.data.signedUrl;
+    }
+
+    const answers = Object.entries(portalHealthQuestionLabels).map(([key, label]) => {
+      const answer = portalIntake.health_answers?.[key] === "yes" ? "Yes" : portalIntake.health_answers?.[key] === "no" ? "No" : "Not answered";
+      const details = portalIntake.health_answers?.[`${key}_details`];
+      return `<tr><td>${escapeReportHtml(label)}</td><td><b>${answer}</b>${details ? `<br><small>${escapeReportHtml(details)}</small>` : ""}</td></tr>`;
+    }).join("");
+    const report = `<!doctype html><html><head><meta charset="utf-8"><title>Stride Medical Report - ${escapeReportHtml(fullName(selected))}</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#202020;line-height:1.45;font-size:12px}h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;border-bottom:1px solid #bbb;padding-bottom:5px;margin:22px 0 10px}.brand{font-weight:700;color:#a47a00;letter-spacing:.08em;text-transform:uppercase}.meta{color:#555;margin-bottom:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.field{border-bottom:1px solid #ddd;padding:5px 0}.field b{display:block;font-size:10px;color:#666;text-transform:uppercase}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:7px;vertical-align:top}td:first-child{width:68%;font-weight:600}.status{padding:8px;background:#f3f0e7;border:1px solid #d5bf70}.signature{max-width:280px;max-height:110px;border:1px solid #aaa;margin-top:8px}.footer{margin-top:30px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:8px}.no-print{margin-top:20px;padding:10px 16px}@media print{.no-print{display:none}}</style></head><body><div class="brand">Stride Camp Manager</div><h1>Medical Intake Report</h1><div class="meta">Prepared for official use · Generated ${escapeReportHtml(new Date().toLocaleString())}</div><div class="grid"><div class="field"><b>Full legal name</b>${escapeReportHtml(portalIntake.full_legal_name)}</div><div class="field"><b>Preferred name</b>${escapeReportHtml(portalIntake.preferred_name)}</div><div class="field"><b>Date of birth</b>${escapeReportHtml(portalIntake.date_of_birth)}</div><div class="field"><b>Phone</b>${escapeReportHtml(portalIntake.phone || selected.phone)}</div><div class="field"><b>Email</b>${escapeReportHtml(portalIntake.email || selected.email)}</div><div class="field"><b>Blood type</b>${escapeReportHtml(portalIntake.blood_type)}</div><div class="field"><b>Occupation</b>${escapeReportHtml(portalIntake.occupation)}</div><div class="field"><b>Camp / cohort</b>${escapeReportHtml(portalIntake.bootcamp_or_cohort)}</div></div><h2>Emergency contacts</h2><div class="grid"><div class="field"><b>Primary contact</b>${escapeReportHtml([portalIntake.emergency_contact_1_name, portalIntake.emergency_contact_1_phone, portalIntake.emergency_contact_1_relationship].filter(Boolean).join(" · "))}</div><div class="field"><b>Secondary contact</b>${escapeReportHtml([portalIntake.emergency_contact_2_name, portalIntake.emergency_contact_2_phone, portalIntake.emergency_contact_2_relationship].filter(Boolean).join(" · "))}</div></div><h2>Medical information</h2><table>${answers}</table><div class="field"><b>Other medical conditions</b>${escapeReportHtml(portalIntake.other_medical_conditions || "None recorded")}</div><h2>Consent and staff review</h2><div class="status"><b>Consent accepted:</b> ${portalIntake.consent_accepted ? "Yes" : "No"}<br><b>Submitted:</b> ${escapeReportHtml(portalIntake.submitted_at)}<br><b>Medical clearance:</b> ${escapeReportHtml(portalIntake.medical_clearance_status)}<br><b>Medically fit for exercise:</b> ${portalIntake.medically_fit_for_exercise ? "Yes" : "No"}${portalIntake.medical_clearance_notes ? `<br><b>Review note:</b> ${escapeReportHtml(portalIntake.medical_clearance_notes)}` : ""}</div><h2>Digital signature</h2>${signatureUrl ? `<img class="signature" src="${escapeReportHtml(signatureUrl)}" alt="Client digital signature">` : "<p>Signature image is not available.</p>"}<p><b>Consent documents:</b> ${portalIntake.documents_submitted_at ? `Submitted ${escapeReportHtml(portalIntake.documents_submitted_at)}. ID documents are retained securely by Stride Camp Manager.` : "Not submitted."}</p>${clearanceUrl ? `<p><b>Doctor clearance letter:</b> <a href="${escapeReportHtml(clearanceUrl)}">Open attached letter</a></p>` : ""}<div class="footer">Confidential personal and medical information. Handle securely.</div><button class="no-print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
+    reportWindow.document.write(report);
+    reportWindow.document.close();
   }
 
   useEffect(() => {
@@ -937,7 +970,7 @@ function AthleteRecords() {
                 <section className="panel portal-intake-staff-panel">
                   <div className="panel-heading">
                     <div><p className="eyebrow">CLIENT PORTAL INTAKE</p><h2>Medical intake</h2><p>Submitted by the client and visible only to authorized workspace staff.</p></div>
-                    <HeartPulse size={18} />
+                    <div className="panel-heading-actions"><HeartPulse size={18} />{portalIntake && <button className="secondary-button small-button" onClick={() => void downloadMedicalReport()} type="button"><Printer size={14} />Download medical report</button>}</div>
                   </div>
                   {portalIntakeLoading ? <div className="empty-state">Loading submitted intake…</div> : !portalIntake ? <div className="empty-state">This client has not submitted the portal intake yet.</div> : <div className="portal-intake-staff-content">
                     <div className="portal-intake-staff-grid"><div><span>Legal name</span><strong>{portalIntake.full_legal_name || "—"}</strong></div><div><span>Preferred name</span><strong>{portalIntake.preferred_name || "—"}</strong></div><div><span>Date of birth</span><strong>{portalIntake.date_of_birth || "—"}</strong></div><div><span>Phone / email</span><strong>{[portalIntake.phone, portalIntake.email].filter(Boolean).join(" · ") || "—"}</strong></div><div><span>Bootcamp / cohort</span><strong>{portalIntake.bootcamp_or_cohort || "—"}</strong></div><div><span>Start date</span><strong>{portalIntake.start_date || "—"}</strong></div><div><span>Blood type</span><strong>{portalIntake.blood_type || "—"}</strong></div><div><span>Occupation</span><strong>{portalIntake.occupation || "—"}</strong></div></div>
