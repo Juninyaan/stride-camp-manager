@@ -301,6 +301,18 @@ export default function ClientPortalPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const timer = window.setTimeout(() => { void loadPortal(); }, 0); return () => window.clearTimeout(timer); }, [client, session]);
 
+  useEffect(() => {
+    const brands = Array.from(document.querySelectorAll<HTMLElement>(".client-brand:not(a)"));
+    const goHome = () => { window.location.assign("/portal"); };
+    brands.forEach((brand) => {
+      brand.setAttribute("role", "link");
+      brand.setAttribute("tabindex", "0");
+      brand.setAttribute("aria-label", "Go to client portal home");
+      brand.addEventListener("click", goHome);
+    });
+    return () => brands.forEach((brand) => brand.removeEventListener("click", goHome));
+  }, []);
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!client || !session || !profile) return;
     setSaving(true); setNotice(""); setError("");
