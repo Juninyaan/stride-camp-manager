@@ -1560,6 +1560,27 @@ body, .app-shell, .main-content, .dashboard-content {
 .portal-medical-review-queue { margin-top: 18px; }
 .client-health-grid { margin-top: 16px; }
 .client-records-preview-host { margin-top: 16px; }
+.client-flow-host { display: grid; gap: 16px; margin-bottom: 16px; }
+.client-flow-panel { padding: 18px; border: 1px solid #6e5a1e; border-radius: 12px; background: linear-gradient(120deg, #171717, #242014); }
+.client-flow-panel .client-panel-heading { margin-bottom: 14px; }
+.client-flow-panel .client-panel-heading h2 { color: var(--client-text); }
+.client-flow-panel .client-panel-heading p:not(.eyebrow) { color: var(--client-muted); }
+.client-flow-panel .client-panel-heading > svg { color: var(--client-gold); }
+.client-flow-actions { display: grid; gap: 8px; }
+.client-flow-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid #5c4b1b; border-radius: 8px; background: #292516; }
+.client-flow-action > div { display: grid; gap: 4px; min-width: 0; }
+.client-flow-action strong { color: var(--client-text); font-size: 11px; }
+.client-flow-action span { color: var(--client-muted); font-size: 9px; line-height: 1.5; }
+.client-flow-action .secondary-button { flex: none; }
+.client-flow-clear { display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid #3b5e3d; border-radius: 8px; background: #1d3324; color: #a8d18d; font-size: 10px; }
+.client-flow-timeline { display: grid; gap: 0; }
+.client-flow-timeline article { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 0 0 14px; }
+.client-flow-timeline article:not(:last-child)::before { position: absolute; top: 11px; bottom: 0; left: 5px; width: 1px; background: #5a4a20; content: ""; }
+.client-flow-dot { z-index: 1; width: 11px; height: 11px; margin-top: 2px; border: 2px solid #d9b635; border-radius: 50%; background: #211f17; }
+.client-flow-timeline article > div { display: grid; gap: 3px; }
+.client-flow-timeline strong { color: var(--client-text); font-size: 10px; }
+.client-flow-timeline span { color: var(--client-muted); font-size: 9px; }
+.client-flow-timeline small { color: #b18b24; font-size: 8px; }
 .client-records-preview { padding: 18px; border: 1px solid #6e5a1e; border-radius: 12px; background: linear-gradient(120deg, #171717, #242014); }
 .client-records-preview .client-panel-heading { margin-bottom: 14px; }
 .client-records-preview .client-panel-heading h2 { color: var(--client-text); }
