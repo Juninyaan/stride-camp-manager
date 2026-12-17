@@ -39,6 +39,8 @@ import {
 } from "@/lib/monthly-scheduling";
 import { summarizeSessionAttendance } from "@/lib/report-analytics";
 import { useCampWorkspace } from "@/lib/use-camp-workspace";
+import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 
 type LeaveDraft = TrainerLeavePeriod & { key: string };
 type EventDraft = MonthlyOneOffEvent & { key: string; allActiveTrainers: boolean };
@@ -66,6 +68,7 @@ const WORKOUT_ASSIGNMENTS_KEY = "stride-workout-session-assignments-v1";
 
 function MonthlyScheduleContent() {
   const { data, loading, error: loadError, client } = useCampWorkspace();
+  const { session } = useSupabase();
   const searchParams = useSearchParams();
   const today = localDate();
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -210,6 +213,12 @@ function MonthlyScheduleContent() {
         session.id === target.id ? { ...session, status: "completed" } : session,
       )));
       setNotice(`Saved attendance for “${target.title}”.`);
+      void notifyTelegram(session, "attendance_saved", {
+        sessionTitle: target.title,
+        present: entries.filter(([, status]) => status === "present").length,
+        absent: entries.filter(([, status]) => status === "absent").length,
+        excused: entries.filter(([, status]) => status === "excused").length,
+      });
       setScheduleView("attendance");
       setAttendanceSessionId("");
     } catch (problem) {
