@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
-  const telegramChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  const telegramChatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim().replace(/^['"]|['"]$/g, "");
 
   if (!token || !supabaseUrl || !supabaseKey) {
     return NextResponse.json({ error: "Sign in to send Telegram updates." }, { status: 401 });
@@ -44,8 +44,9 @@ export async function POST(request: Request) {
   const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
   if (!telegramResponse.ok || !telegramResult?.ok) {
     const reason = telegramResult?.description?.trim();
+    const detail = reason ? `Telegram rejected the message: ${reason}` : "Telegram could not deliver the test message.";
     return NextResponse.json({
-      error: reason ? `Telegram rejected the message: ${reason}` : "Telegram could not deliver the test message.",
+      error: `${detail} Configured chat ID: ${telegramChatId}.`,
     }, { status: 502 });
   }
 
