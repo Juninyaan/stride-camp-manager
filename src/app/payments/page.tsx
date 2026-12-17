@@ -36,12 +36,55 @@ function matchesFilter(registration: Registration, filter: PaymentFilter) {
 }
 
 export default function PaymentsPage() {
-  const { data, loading, error, client } = useCampWorkspace();
+  const { data, loading, error, client, reload } = useCampWorkspace();
   const [view, setView] = useState<"monthly" | "registrations">("registrations");
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [campFilter, setCampFilter] = useState("");
   const [query, setQuery] = useState("");
+  const [savingId, setSavingId] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
+  const [actionError, setActionError] = useState("");
   const today = localDate();
+
+  async function changePaymentStatus(registration: Registration, status: string) {
+    if (!client || !["unpaid", "paid", "expired"].includes(status)) return;
+    setSavingId(`${registration.id}-payment`);
+    setActionNotice("");
+    setActionError("");
+    const { error: updateError } = await client.rpc("update_registration_payment_status", {
+      p_registration_id: registration.id,
+      p_status: status,
+      p_reason: "Updated from Payments tab",
+    });
+    if (updateError) {
+      setActionError(`Could not update payment status: ${updateError.message}`);
+      setSavingId("");
+      return;
+    }
+    setActionNotice(`Payment status updated to ${status}.`);
+    setSavingId("");
+    reload();
+  }
+
+  async function changeMembershipStatus(registration: Registration, status: string) {
+    if (!client || !["active", "inactive"].includes(status)) return;
+    setSavingId(`${registration.id}-membership`);
+    setActionNotice("");
+    setActionError("");
+    const { error: updateError } = await client.rpc("update_registration_membership_status", {
+      p_registration_id: registration.id,
+      p_status: status,
+      p_reason: "Updated from Payments tab",
+    });
+    if (updateError) {
+      setActionError(`Could not update client status: ${updateError.message}`);
+      setSavingId("");
+      return;
+    }
+    setActionNotice(`Client status updated to ${status}.`);
+    setSavingId("");
+    reload();
+  }
 
   const registrations = data.registrations.map((registration) => withExpiry(registration, today));
   const campById = new Map(data.camps.map((camp) => [camp.id, camp]));
@@ -71,6 +114,8 @@ export default function PaymentsPage() {
         />
 
         {error && <p className="camp-alert" role="alert">{error}</p>}
+        {actionError && <p className="camp-alert" role="alert">{actionError}</p>}
+        {actionNotice && <p className="camp-alert camp-alert-success" role="status">{actionNotice}</p>}
         {loading && <p className="camp-alert camp-alert-info" role="status">Loading registrations…</p>}
 
         <div className="chip-row payment-view-tabs" role="group" aria-label="Payment views">
@@ -139,7 +184,7 @@ export default function PaymentsPage() {
             <div className="participant-table-wrap">
               <table className="participant-table payments-table module-payments-table">
                 <thead>
-                  <tr><th>ATHLETE</th><th>CAMP</th><th>REGISTRATION</th><th>PAYMENT</th><th>AMOUNT</th><th><span className="sr-only">Actions</span></th></tr>
+                  <tr><th>ATHLETE</th><th>CAMP</th><th>CLIENT STATUS</th><th>PAYMENT</th><th>AMOUNT</th><th><span className="sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {visible.map((registration) => {
@@ -152,8 +197,33 @@ export default function PaymentsPage() {
                       <tr key={registration.id}>
                         <td><Link className="payment-athlete-link" href={detailHref}>{fullName(athlete)}</Link></td>
                         <td><Link className="inline-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link></td>
-                        <td><span className={`pay-badge ${registration.status === "withdrawn" ? "pay-expired" : registration.status === "waitlisted" ? "pay-waitlisted" : registration.status === "pending" ? "pay-unpaid" : "pay-paid"}`}>{registration.status === "withdrawn" ? "Inactive" : registration.status === "waitlisted" ? "Waitlisted" : registration.status === "pending" ? "Pending" : "Registered"}</span></td>
-                        <td><span className={`pay-badge ${payment.cls}`}>{payment.label}</span><span className="cell-sub">{payment.detail}{registration.paidOn && registration.paymentStatus === "paid" ? ` · paid ${formatDateYear(registration.paidOn)}` : ""}</span></td>
+                        <td>
+                          <select
+                            aria-label={`Change ${fullName(athlete)} client status`}
+                            className="payment-inline-select"
+                            disabled={savingId === `${registration.id}-membership`}
+                            onChange={(event) => changeMembershipStatus(registration, event.target.value)}
+                            value={registration.membershipStatus === "active" ? "active" : "inactive"}
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                          <span className="cell-sub">{registration.status === "waitlisted" ? "Waitlisted" : registration.status === "pending" ? "Pending" : registration.status === "withdrawn" ? "Withdrawn" : "Registered"}</span>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Change ${fullName(athlete)} payment status`}
+                            className="payment-inline-select"
+                            disabled={savingId === `${registration.id}-payment`}
+                            onChange={(event) => changePaymentStatus(registration, event.target.value)}
+                            value={registration.paymentStatus}
+                          >
+                            <option value="unpaid">Unpaid</option>
+                            <option value="paid">Paid</option>
+                            <option value="expired">Expired</option>
+                          </select>
+                          <span className="cell-sub">{payment.detail}{registration.paidOn && registration.paymentStatus === "paid" ? ` · paid ${formatDateYear(registration.paidOn)}` : ""}</span>
+                        </td>
                         <td>{registration.amount > 0 ? formatMoney(registration.amount) : "Free"}</td>
                         <td><Link className="row-edit payment-review-link" href={detailHref}>Review <ExternalLink size={13} /></Link></td>
                       </tr>

@@ -19,6 +19,7 @@ const emptyData: CampData = {
 
 export function useCampWorkspace() {
   const { client, session } = useSupabase();
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [result, setResult] = useState<{
     client: typeof client;
     userId: string | null;
@@ -53,7 +54,7 @@ export function useCampWorkspace() {
     return () => {
       current = false;
     };
-  }, [client, session]);
+  }, [client, session, reloadVersion]);
 
   const authenticated = Boolean(client && session);
   const isCurrentResult = Boolean(client && session && result.client === client && result.userId === session.user.id);
@@ -61,5 +62,11 @@ export function useCampWorkspace() {
   const data = !client ? seedData() : isCurrentResult ? result.data : emptyData;
   const error = isCurrentResult ? result.error : "";
 
-  return { data, loading, error, client: authenticated ? client : null };
+  return {
+    data,
+    loading,
+    error,
+    client: authenticated ? client : null,
+    reload: () => setReloadVersion((version) => version + 1),
+  };
 }

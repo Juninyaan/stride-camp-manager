@@ -1544,6 +1544,9 @@ body, .app-shell, .main-content, .dashboard-content {
 .monthly-payment-history p { display: grid; gap: 2px; margin: 0; color: var(--text-primary); font-size: 10px; }
 .monthly-payment-history p span, .monthly-payment-history > span { color: var(--text-secondary); font-size: 10px; }
 .monthly-rate-summary { margin: 0 0 14px; }
+.payment-inline-select { min-height: 30px; max-width: 116px; padding: 0 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); color: var(--text-primary); font: inherit; font-size: 10px; font-weight: 700; }
+.payment-inline-select:focus { border-color: var(--gold); outline: 2px solid #c8a83a33; }
+.payment-inline-select:disabled { cursor: wait; opacity: .6; }
 
 @media (max-width: 760px) {
   .monthly-payment-toolbar { flex-direction: column; }
