@@ -13,14 +13,20 @@ function number(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : "0";
 }
 
+function names(value: unknown) {
+  if (!Array.isArray(value)) return "None";
+  const list = value.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).slice(0, 25);
+  return list.length ? list.join(", ") : "None";
+}
+
 function messageFor(event: string, payload: Record<string, unknown>) {
   switch (event) {
     case "registration_created": return `New registration\nCamp: ${text(payload.campName, "Camp")}`;
     case "medical_submitted": return "New medical intake submitted\nA client submitted a medical form for staff review.";
     case "medical_reviewed": return `Medical intake reviewed\nClient: ${text(payload.clientName, "Client")}\nDecision: ${text(payload.decision, "Updated")}`;
-    case "payment_updated": return `Payment updated\nCamp: ${text(payload.campName, "Camp")}\nStatus: ${text(payload.status, "Updated")}`;
-    case "membership_updated": return `Client status updated\nCamp: ${text(payload.campName, "Camp")}\nStatus: ${text(payload.status, "Updated")}`;
-    case "attendance_saved": return `Attendance saved\nSession: ${text(payload.sessionTitle, "Session")}\nPresent: ${number(payload.present)} / Absent: ${number(payload.absent)} / Excused: ${number(payload.excused)}`;
+    case "payment_updated": return `Payment updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nPeriod: ${text(payload.period, "Camp registration")}\nStatus: ${text(payload.status, "Updated")}`;
+    case "membership_updated": return `Client status updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nStatus: ${text(payload.status, "Updated")}`;
+    case "attendance_saved": return `Attendance saved\nSession: ${text(payload.sessionTitle, "Session")}\nPresent (${number(payload.present)}): ${names(payload.presentNames)}\nAbsent (${number(payload.absent)}): ${names(payload.absentNames)}\nExcused (${number(payload.excused)}): ${names(payload.excusedNames)}${Array.isArray(payload.unmarkedNames) && payload.unmarkedNames.length ? `\nNot marked: ${names(payload.unmarkedNames)}` : ""}`;
     case "staff_access_reviewed": return `Staff access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Staff account")}`;
     case "client_access_reviewed": return `Client portal access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Client account")}`;
     default: return null;

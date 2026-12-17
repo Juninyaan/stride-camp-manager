@@ -615,7 +615,7 @@ function AthleteRecords() {
     setRegistrations((current) => current.map((item) => item.id === paymentRegistration.id
       ? { ...item, status: item.status === "waitlisted" ? "waitlisted" : "registered", paymentStatus: "paid", ...values }
       : item));
-    void notifyTelegram(session, "payment_updated", { campName: paymentCamp.name, status: "paid" });
+    void notifyTelegram(session, "payment_updated", { clientName: selected ? fullName(selected) : undefined, campName: paymentCamp.name, period: "Camp registration", status: "paid" });
     setSaving(false);
     closeModal();
   }
@@ -633,7 +633,7 @@ function AthleteRecords() {
     setRegistrations((current) => current.map((item) => item.id === registration.id
       ? { ...item, paymentStatus: "unpaid", paidOn: "", expiresOn: "", paymentMethod: "", paymentReference: "" }
       : item));
-    void notifyTelegram(session, "payment_updated", { campName: campById.get(registration.campId)?.name, status: "unpaid" });
+    void notifyTelegram(session, "payment_updated", { clientName: selected ? fullName(selected) : undefined, campName: campById.get(registration.campId)?.name, period: "Camp registration", status: "unpaid" });
   }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {

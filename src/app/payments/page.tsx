@@ -65,7 +65,12 @@ export default function PaymentsPage() {
       return;
     }
     setActionNotice(`Payment status updated to ${status}.`);
-    void notifyTelegram(session, "payment_updated", { campName: data.camps.find((camp) => camp.id === registration.campId)?.name, status });
+    void notifyTelegram(session, "payment_updated", {
+      clientName: data.participants.find((participant) => participant.id === registration.participantId) ? fullName(data.participants.find((participant) => participant.id === registration.participantId)!) : undefined,
+      campName: data.camps.find((camp) => camp.id === registration.campId)?.name,
+      period: "Camp registration",
+      status,
+    });
     setSavingId("");
     reload();
   }
@@ -86,7 +91,11 @@ export default function PaymentsPage() {
       return;
     }
     setActionNotice(`Client status updated to ${status}.`);
-    void notifyTelegram(session, "membership_updated", { campName: data.camps.find((camp) => camp.id === registration.campId)?.name, status });
+    void notifyTelegram(session, "membership_updated", {
+      clientName: data.participants.find((participant) => participant.id === registration.participantId) ? fullName(data.participants.find((participant) => participant.id === registration.participantId)!) : undefined,
+      campName: data.camps.find((camp) => camp.id === registration.campId)?.name,
+      status,
+    });
     setSavingId("");
     reload();
   }

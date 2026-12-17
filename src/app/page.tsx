@@ -458,6 +458,10 @@ function HomeWorkspace() {
       present: entries.filter(([, status]) => status === "present").length,
       absent: entries.filter(([, status]) => status === "absent").length,
       excused: entries.filter(([, status]) => status === "excused").length,
+      presentNames: entries.filter(([, status]) => status === "present").map(([id]) => { const person = participants.find((item) => item.id === id); return person ? fullName(person) : "Client"; }),
+      absentNames: entries.filter(([, status]) => status === "absent").map(([id]) => { const person = participants.find((item) => item.id === id); return person ? fullName(person) : "Client"; }),
+      excusedNames: entries.filter(([, status]) => status === "excused").map(([id]) => { const person = participants.find((item) => item.id === id); return person ? fullName(person) : "Client"; }),
+      unmarkedNames: attendanceRoster.filter((person) => !attendanceDraft[person.id]).map((person) => fullName(person)),
     });
     setSaving(false);
     closeModal();

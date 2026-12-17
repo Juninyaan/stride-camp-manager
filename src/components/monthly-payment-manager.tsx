@@ -175,7 +175,9 @@ export function MonthlyPaymentManager({ camps, participants, payments, client }:
     }
 
     void notifyTelegram(session, "payment_updated", {
+      clientName: participantById.get(action.payment.participantId) ? fullName(participantById.get(action.payment.participantId)!) : undefined,
       campName: campById.get(action.payment.campId)?.name,
+      period: action.payment.billingMonth || action.payment.dueDate,
       status: action.type === "paid" ? "paid" : action.type === "adjust" ? "adjusted" : "deferred",
     });
     setAction(null);
