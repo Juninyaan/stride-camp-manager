@@ -61,7 +61,7 @@ export default function PaymentsPage() {
   });
 
   return (
-    <AppShell active="payments" breadcrumb="Payments" campCount={data.camps.length} athleteCount={data.participants.length}>
+    <AppShell active="payments" breadcrumb="Payments" campCount={data.camps.length} athleteCount={data.participants.length} paymentCount={due.length}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"

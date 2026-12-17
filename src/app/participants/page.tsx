@@ -923,6 +923,8 @@ function AthleteRecords() {
                     <p>{selected.archivedAt ? "Archived client · " : ""}{[age !== null ? `${age} years old` : "", selected.email, selected.phone, selected.guardianName ? `Guardian: ${selected.guardianName}${selected.guardianEmail ? ` (${selected.guardianEmail})` : ""}` : ""].filter(Boolean).join(" · ") || "No contact details yet"}</p>
                   </div>
                   <div className="athlete-header-actions">
+                    <button className="primary-button small-button" type="button" onClick={() => openModal({ type: "vital" })}><Plus size={14} />Add measurement</button>
+                    {athleteRegs.find((registration) => registration.status !== "withdrawn" && registration.paymentStatus !== "paid") && <button className="secondary-button small-button" type="button" onClick={() => { const registration = athleteRegs.find((item) => item.status !== "withdrawn" && item.paymentStatus !== "paid"); if (registration) openModal({ type: "payment", registrationId: registration.id }); }}>Record payment</button>}
                     <button className="secondary-button" type="button" onClick={() => openModal({ type: "profile" })}>Edit details</button>
                     <button className="secondary-button" type="button" onClick={() => toggleParticipantArchive(selected)}>{selected.archivedAt ? "Restore client" : "Archive client"}</button>
                   </div>

@@ -71,7 +71,7 @@ export default function PortalApprovalsPage() {
     await load();
   }
 
-  return <AppShell active="approvals" breadcrumb="Portal approvals" campCount={0} athleteCount={participants.length}>
+  return <AppShell active="approvals" breadcrumb="Portal approvals" campCount={0} athleteCount={participants.length} approvalCount={requests.length + medicalReviews.length + staffRequests.length}>
     <div className="dashboard-content">
       <ModuleHeading eyebrow="CLIENT PORTAL" title="Account approvals" description="Review new client logins before they can see any schedule, payment, or medical information." actions={<span className="approval-safety-note"><ShieldCheck size={15} />Nothing is linked automatically</span>} />
       {error && <p className="camp-alert camp-alert-error" role="alert">{error}</p>}

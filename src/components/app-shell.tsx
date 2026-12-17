@@ -10,11 +10,13 @@ type Props = {
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
+  approvalCount?: number;
+  paymentCount?: number;
   search?: { value: string; onChange: (value: string) => void; label: string };
   children: ReactNode;
 };
 
-export function AppShell({ active, breadcrumb, campCount, athleteCount, search, children }: Props) {
+export function AppShell({ active, breadcrumb, campCount, athleteCount, approvalCount, paymentCount, search, children }: Props) {
   const { client, session, staffAccessStatus } = useSupabase();
   const [navOpen, setNavOpen] = useState(false);
   const email = session?.user.email ?? "";
@@ -42,14 +44,14 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
             <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
-            <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments</Link>
+            <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments{paymentCount ? <span className="nav-count nav-count-attention">{paymentCount}</span> : null}</Link>
             <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
             <Link aria-current={active === "workouts" ? "page" : undefined} className={`nav-link ${active === "workouts" ? "nav-link-active" : ""}`} href="/workouts" onClick={closeNav}><Dumbbell size={18} />Workouts</Link>
           </div>
           <div className="nav-section">
             <p className="nav-label">SETTINGS</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
-            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals</Link>}
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals{approvalCount ? <span className="nav-count nav-count-attention">{approvalCount}</span> : null}</Link>}
           </div>
         </nav>
 
