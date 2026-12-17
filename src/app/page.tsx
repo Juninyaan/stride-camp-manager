@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
+import { TelegramTestButton } from "@/components/telegram-test-button";
 import {
   Activity,
   ArrowRight,
@@ -459,7 +460,7 @@ function HomeWorkspace() {
           eyebrow="WORKSPACE"
           title="Dashboard"
           description="A clear view of your camps, sessions, athletes, and the work that needs attention."
-          actions={<Link className="secondary-button" href="/schedule/monthly">Open calendar <ArrowRight size={15} /></Link>}
+          actions={<><TelegramTestButton /><Link className="secondary-button" href="/schedule/monthly">Open calendar <ArrowRight size={15} /></Link></>}
         />
 
         {pageError && <p className="camp-alert" role="alert">{pageError}</p>}
