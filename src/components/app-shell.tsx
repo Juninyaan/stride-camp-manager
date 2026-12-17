@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, CheckSquare, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
@@ -39,19 +39,26 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
 
         <nav aria-label="Main navigation" className="main-nav">
           <div className="nav-section">
-            <p className="nav-label">MAIN MENU</p>
+            <p className="nav-label">WORKSPACE</p>
             <Link aria-current={active === "dashboard" ? "page" : undefined} className={`nav-link ${active === "dashboard" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Dashboard</Link>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
+          </div>
+          <div className="nav-section">
+            <p className="nav-label">OPERATIONS</p>
             <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
             <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments{paymentCount ? <span className="nav-count nav-count-attention">{paymentCount}</span> : null}</Link>
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><CheckSquare size={18} />Reviews{approvalCount ? <span className="nav-count nav-count-attention">{approvalCount}</span> : null}</Link>}
+          </div>
+          <div className="nav-section">
+            <p className="nav-label">INSIGHTS & TOOLS</p>
             <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
             <Link aria-current={active === "workouts" ? "page" : undefined} className={`nav-link ${active === "workouts" ? "nav-link-active" : ""}`} href="/workouts" onClick={closeNav}><Dumbbell size={18} />Workouts</Link>
           </div>
           <div className="nav-section">
-            <p className="nav-label">SETTINGS</p>
+            <p className="nav-label">ADMINISTRATION</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
-            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals{approvalCount ? <span className="nav-count nav-count-attention">{approvalCount}</span> : null}</Link>}
+            {staffAccessStatus === "super_admin" && <div className="nav-admin-note"><ShieldCheck size={14} /><span>Super admin controls enabled</span></div>}
           </div>
         </nav>
 
@@ -81,7 +88,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
           <button className="icon-button mobile-menu" onClick={() => setNavOpen(!navOpen)} aria-label="Toggle navigation" type="button">
             {navOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <div className="breadcrumbs"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{breadcrumb}</strong></div>
+          <div className="breadcrumbs"><span className="topbar-context-dot" /> <span>Stride workspace</span><span className="breadcrumb-slash">/</span><strong>{breadcrumb}</strong></div>
           <div className="topbar-actions">
             <details className="create-menu">
               <summary className="primary-button"><Plus size={16} />Create</summary>
