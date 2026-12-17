@@ -215,6 +215,7 @@ function MonthlyScheduleContent() {
       setNotice(`Saved attendance for “${target.title}”.`);
       void notifyTelegram(session, "attendance_saved", {
         sessionTitle: target.title,
+        sessionDate: target.date,
         present: entries.filter(([, status]) => status === "present").length,
         absent: entries.filter(([, status]) => status === "absent").length,
         excused: entries.filter(([, status]) => status === "excused").length,

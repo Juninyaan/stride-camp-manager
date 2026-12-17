@@ -312,7 +312,7 @@ function HomeWorkspace() {
       const result = await createRegistration(liveClient, targetCamp, targetCamp.enrolled, id, true);
       if (result.registration) {
         setRegistrations((current) => [...current, result.registration!]);
-        void notifyTelegram(session, "registration_created", { campName: targetCamp.name });
+        void notifyTelegram(session, "registration_created", { clientName: `${values.firstName} ${values.lastName}`.trim(), campName: targetCamp.name, status: result.registration.status });
       }
       else setPageError(`The athlete was added, but camp registration failed: ${result.error}`);
     }
@@ -455,6 +455,7 @@ function HomeWorkspace() {
     setSessions((current) => current.map((item) => item.id === sessionId ? { ...item, status: "completed" } : item));
     void notifyTelegram(session, "attendance_saved", {
       sessionTitle: attendanceSession.title,
+      sessionDate: attendanceSession.date,
       present: entries.filter(([, status]) => status === "present").length,
       absent: entries.filter(([, status]) => status === "absent").length,
       excused: entries.filter(([, status]) => status === "excused").length,

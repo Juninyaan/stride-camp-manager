@@ -259,7 +259,7 @@ function ClientIntakeForm({
     setSaving(false);
     if (submit) {
       setSubmitted(true);
-      void notifyTelegram(session, "medical_submitted");
+      void notifyTelegram(session, "medical_submitted", { clientName: payload.full_legal_name || participant.first_name });
     }
   }
 

@@ -21,14 +21,14 @@ function names(value: unknown) {
 
 function messageFor(event: string, payload: Record<string, unknown>) {
   switch (event) {
-    case "registration_created": return `New registration\nCamp: ${text(payload.campName, "Camp")}`;
-    case "medical_submitted": return "New medical intake submitted\nA client submitted a medical form for staff review.";
-    case "medical_reviewed": return `Medical intake reviewed\nClient: ${text(payload.clientName, "Client")}\nDecision: ${text(payload.decision, "Updated")}`;
+    case "registration_created": return `New registration\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nEnrollment: ${text(payload.status, "registered")}`;
+    case "medical_submitted": return `New medical intake submitted\nClient: ${text(payload.clientName, "Client")}\nStatus: submitted for staff review`;
+    case "medical_reviewed": return `Medical intake reviewed\nClient: ${text(payload.clientName, "Client")}\nDecision: ${text(payload.decision, "Updated")}\nNotes: ${text(payload.notes, "No additional notes")}`;
     case "payment_updated": return `Payment updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nPeriod: ${text(payload.period, "Camp registration")}\nStatus: ${text(payload.status, "Updated")}`;
     case "membership_updated": return `Client status updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nStatus: ${text(payload.status, "Updated")}`;
-    case "attendance_saved": return `Attendance saved\nSession: ${text(payload.sessionTitle, "Session")}\nPresent (${number(payload.present)}): ${names(payload.presentNames)}\nAbsent (${number(payload.absent)}): ${names(payload.absentNames)}\nExcused (${number(payload.excused)}): ${names(payload.excusedNames)}${Array.isArray(payload.unmarkedNames) && payload.unmarkedNames.length ? `\nNot marked: ${names(payload.unmarkedNames)}` : ""}`;
-    case "staff_access_reviewed": return `Staff access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Staff account")}`;
-    case "client_access_reviewed": return `Client portal access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Client account")}`;
+    case "attendance_saved": return `Attendance saved\nSession: ${text(payload.sessionTitle, "Session")}\nSession date: ${text(payload.sessionDate, "Not specified")}\nPresent (${number(payload.present)}): ${names(payload.presentNames)}\nAbsent (${number(payload.absent)}): ${names(payload.absentNames)}\nExcused (${number(payload.excused)}): ${names(payload.excusedNames)}${Array.isArray(payload.unmarkedNames) && payload.unmarkedNames.length ? `\nNot marked: ${names(payload.unmarkedNames)}` : ""}`;
+    case "staff_access_reviewed": return `Staff access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Staff account")}\nName: ${text(payload.accountName, "Not provided")}`;
+    case "client_access_reviewed": return `Client portal access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Client account")}\nClient: ${text(payload.clientName, "Not linked")}`;
     default: return null;
   }
 }
@@ -57,7 +57,8 @@ export async function POST(request: Request) {
   const isStaff = !accessError && ["approved", "super_admin"].includes(String(access));
   if (event === "medical_submitted" ? !isStaff && user.user.user_metadata?.account_type !== "client" : !isStaff) return NextResponse.json({ error: "You are not allowed to send this notification." }, { status: 403 });
 
-  const telegramResponse = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: telegramChatId, text: `Stride Camp Manager\n\n${message}` }), cache: "no-store" });
+  const updatedBy = event === "medical_submitted" && !isStaff ? "Client portal" : user.user.email || "Authenticated account";
+  const telegramResponse = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: telegramChatId, text: `Stride Camp Manager\n\n${message}\nUpdated at: ${new Date().toISOString()}\nUpdated by: ${updatedBy}` }), cache: "no-store" });
   const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
   if (!telegramResponse.ok || !telegramResult?.ok) return NextResponse.json({ error: telegramResult?.description || "Telegram could not deliver the notification." }, { status: 502 });
   return NextResponse.json({ ok: true });

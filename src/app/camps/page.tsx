@@ -332,7 +332,7 @@ function CampRoster() {
       setRegistrations((current) => [...current, result.registration!]);
     }
     const message = `${fullName(athlete)} added to ${selected.name}${status === "waitlisted" ? " (waitlisted; camp is full)" : ""}.`;
-    void notifyTelegram(session, "registration_created", { campName: selected.name });
+    void notifyTelegram(session, "registration_created", { clientName: fullName(athlete), campName: selected.name, status });
     setSaving(false);
     if (again) { formElement.reset(); setModalNotice(message); return; }
     setNotice(message);

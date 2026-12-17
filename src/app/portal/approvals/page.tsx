@@ -59,7 +59,7 @@ export default function PortalApprovalsPage() {
     setBusy("");
     if (result.error) { setError(result.error.message); return; }
     setNotice(action === "approve" ? `Linked ${request.email} to the selected client record.` : `Rejected the request from ${request.email}.`);
-    void notifyTelegram(session, "client_access_reviewed", { email: request.email, decision: action === "approve" ? "approved" : "rejected" });
+    void notifyTelegram(session, "client_access_reviewed", { email: request.email, clientName: nameOf(request), decision: action === "approve" ? "approved" : "rejected" });
     await load();
   }
 
@@ -70,7 +70,7 @@ export default function PortalApprovalsPage() {
     setBusy("");
     if (result.error) { setError(result.error.message); return; }
     setNotice(action === "approve" ? `Approved staff access for ${request.email}.` : `Rejected staff access for ${request.email}.`);
-    void notifyTelegram(session, "staff_access_reviewed", { email: request.email, decision: action === "approve" ? "approved" : "rejected" });
+    void notifyTelegram(session, "staff_access_reviewed", { email: request.email, accountName: request.email, decision: action === "approve" ? "approved" : "rejected" });
     await load();
   }
 
