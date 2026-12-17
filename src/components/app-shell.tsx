@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, Users, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -49,6 +49,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, search, 
           <div className="nav-section">
             <p className="nav-label">SETTINGS</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
+            <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><ShieldCheck size={18} />Approvals</Link>
           </div>
         </nav>
 

@@ -19,6 +19,7 @@ type SupabaseContextValue = {
   session: Session | null;
   loading: boolean;
   portalOnly: boolean;
+  staffAccessStatus: "signed_out" | "client" | "super_admin" | "pending" | "approved" | "rejected";
 };
 
 const SupabaseContext = createContext<SupabaseContextValue | null>(null);
@@ -54,7 +55,7 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
       return;
     }
     if (isSignUp && !result.data.session) {
-      setMessage("Account created. Check your email to confirm it, then sign in.");
+      setMessage("Registration received. Check your email to confirm it, then wait for the super administrator to approve staff access.");
     }
   }
 
@@ -109,6 +110,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
   }, [url, key]);
   const [session, setSession] = useState<Session | null>(null);
   const [portalOnly, setPortalOnly] = useState(false);
+  const [staffAccessStatus, setStaffAccessStatus] = useState<SupabaseContextValue["staffAccessStatus"]>("signed_out");
   const [loading, setLoading] = useState(Boolean(client));
 
   async function isClientAccount(currentSession: Session | null) {
@@ -134,6 +136,8 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
         if (error) console.error("Unable to read the Supabase session:", error.message);
         setSession(data.session);
         setPortalOnly(await isClientAccount(data.session));
+        const access = data.session ? await client.rpc("get_staff_access_status") : { data: "signed_out" };
+        setStaffAccessStatus((access.data as SupabaseContextValue["staffAccessStatus"]) || "approved");
         setLoading(false);
       })
       .catch((error: unknown) => {
@@ -145,8 +149,12 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, currentSession) => {
       window.clearTimeout(loadingTimeout);
       setSession(currentSession);
-      void isClientAccount(currentSession).then((clientOnly) => {
+      void Promise.all([
+        isClientAccount(currentSession),
+        currentSession ? client.rpc("get_staff_access_status") : Promise.resolve({ data: "signed_out" }),
+      ]).then(([clientOnly, access]) => {
         setPortalOnly(clientOnly);
+        setStaffAccessStatus((access.data as SupabaseContextValue["staffAccessStatus"]) || "approved");
         setLoading(false);
       });
     });
@@ -165,10 +173,14 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     if (!loading && portalOnly && pathname !== "/portal") router.replace("/portal");
   }, [loading, pathname, portalOnly, router]);
 
-  const value = useMemo(() => ({ client, session, loading, portalOnly }), [client, session, loading, portalOnly]);
+  const value = useMemo(() => ({ client, session, loading, portalOnly, staffAccessStatus }), [client, session, loading, portalOnly, staffAccessStatus]);
 
   if (loading) {
     return <main className="auth-screen"><div className="auth-loading"><Activity size={22} />Loading your workspace…</div></main>;
+  }
+
+  if (session && !portalOnly && ["pending", "rejected"].includes(staffAccessStatus) && pathname !== "/portal") {
+    return <main className="auth-screen"><section className="auth-card"><span className="auth-lock"><LockKeyhole size={19} /></span><p className="eyebrow">STAFF ACCESS</p><h1>{staffAccessStatus === "pending" ? "Approval pending" : "Access not approved"}</h1><p>{staffAccessStatus === "pending" ? "Your registration has been sent to the primary super administrator for review." : "The primary super administrator has not approved this staff account."}</p><button className="secondary-button" onClick={() => void client?.auth.signOut()} type="button">Sign out</button></section></main>;
   }
 
   return (
