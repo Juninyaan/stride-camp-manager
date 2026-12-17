@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 export type TelegramEvent =
   | "registration_created"
   | "medical_submitted"
+  | "medical_updated"
   | "medical_reviewed"
   | "payment_updated"
   | "membership_updated"

@@ -41,6 +41,9 @@ const intakeHealthQuestions = [
   ["allergies", "Do you have any allergies or allergic reactions?"],
 ] as const;
 const healthAnswerLabels: Record<string, string> = Object.fromEntries(intakeHealthQuestions.map(([key, question]) => [key, question]));
+const escapeReportHtml = (value: unknown) => String(value ?? "—")
+  .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
 
 const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: process.env.NEXT_PUBLIC_CURRENCY || "MVR" }).format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
@@ -76,7 +79,7 @@ function ClientFlow({ intake, registrations, payments, vitals, attendance, onMed
   return <><section className="client-flow-panel"><div className="client-panel-heading"><div><p className="eyebrow">YOUR NEXT STEPS</p><h2>Action center</h2><p>We’ll show anything that needs your attention here.</p></div><CheckCircle2 size={18} /></div>{actions.length ? <div className="client-flow-actions">{actions.map((action) => <article className="client-flow-action" key={action.id}><div><strong>{action.title}</strong><span>{action.detail}</span></div>{action.onClick && <button className="secondary-button" onClick={action.onClick} type="button">{action.label}</button>}</article>)}</div> : <div className="client-flow-clear"><CheckCircle2 size={16} /><span>You’re up to date. No action is currently required.</span></div>}</section><section className="client-flow-panel"><div className="client-panel-heading"><div><p className="eyebrow">YOUR JOURNEY</p><h2>Activity timeline</h2><p>Your recent portal, payment, health, and session activity.</p></div><Clock3 size={18} /></div>{timeline.length ? <div className="client-flow-timeline">{timeline.map((event, index) => <article key={`${event.title}-${event.date}-${index}`}><span className="client-flow-dot" /><div><strong>{event.title}</strong><span>{event.detail}</span><small>{new Date(event.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</small></div></article>)}</div> : <p className="client-empty">Your activity will appear here as your camp journey progresses.</p>}</section></>;
 }
 
-function ClientRecordsPreview({ intake, registrations, payments, vitals, attendance, onMedical }: { intake: ClientIntake | null; registrations: Registration[]; payments: Payment[]; vitals: Vital[]; attendance: Attendance[]; onMedical: () => void }) {
+function ClientRecordsPreview({ intake, registrations, payments, vitals, attendance, onMedical, onReport }: { intake: ClientIntake | null; registrations: Registration[]; payments: Payment[]; vitals: Vital[]; attendance: Attendance[]; onMedical: () => void; onReport: () => void }) {
   const [expanded, setExpanded] = useState(true);
   const present = attendance.filter((item) => item.attendance_status === "present").length;
   const rate = attendance.length ? Math.round((present / attendance.length) * 100) : 0;
@@ -104,6 +107,17 @@ function ClientRecordsPreview({ intake, registrations, payments, vitals, attenda
     root.render(<ClientFlow intake={intake} registrations={registrations} payments={payments} vitals={vitals} attendance={attendance} onMedical={onMedical} />);
     return () => { root.unmount(); host.remove(); };
   }, [attendance, intake, onMedical, payments, registrations, vitals]);
+  useEffect(() => {
+    const heading = document.querySelector<HTMLElement>(".client-records-preview > .client-panel-heading");
+    if (!heading || heading.querySelector(".client-report-download")) return;
+    const button = document.createElement("button");
+    button.className = "secondary-button client-report-download";
+    button.type = "button";
+    button.textContent = "Download medical report";
+    button.addEventListener("click", onReport);
+    heading.appendChild(button);
+    return () => button.removeEventListener("click", onReport);
+  }, [onReport]);
   return <section className="client-records-preview"><div className="client-panel-heading"><div><p className="eyebrow">YOUR RECORDS</p><h2>Health and attendance</h2><p>Your private measurements, vitals, and session history.</p></div><button className="secondary-button" onClick={() => setExpanded((value) => !value)} type="button">{expanded ? "Hide full records" : "View full records"} <ArrowRight size={14} /></button></div><div className="client-records-grid"><article><span className="client-summary-icon"><HeartPulse size={17} /></span><div><small>MEDICAL STATUS</small><strong>{intake?.medically_fit_for_exercise ? "Cleared" : intake?.medical_clearance_status === "submitted" ? "Under review" : intake?.submitted_at ? "Submitted" : "Not submitted"}</strong><span>{intake?.submitted_at ? dateLabel(intake.submitted_at) : "Complete your intake"}</span></div></article><article><span className="client-summary-icon"><BarChart3 size={17} /></span><div><small>LATEST VITALS</small><strong>{latest?.weight_kg ? `${latest.weight_kg} kg` : "No measurements"}</strong><span>{latest?.resting_heart_rate ? `${latest.resting_heart_rate} bpm resting HR` : "Record not available yet"}</span></div></article><article><span className="client-summary-icon"><Activity size={17} /></span><div><small>ATTENDANCE</small><strong>{attendance.length ? `${rate}% present` : "No records"}</strong><span>{attendance.length ? `${present} of ${attendance.length} sessions` : "Attendance appears after sessions"}</span></div></article></div>{expanded && <div className="client-records-detail"><section><div className="client-records-detail-heading"><div><p className="eyebrow">MEDICAL INTAKE</p><h3>Submitted health information</h3></div><HeartPulse size={18} /></div>{intake ? <><div className="client-records-fields"><span><small>SUBMITTED</small><strong>{intake.submitted_at ? dateLabel(intake.submitted_at) : "Not submitted"}</strong></span><span><small>CLEARANCE</small><strong>{intake.medically_fit_for_exercise ? "Cleared" : intake.medical_clearance_status}</strong></span><span><small>OTHER CONDITIONS</small><strong>{intake.other_medical_conditions || "None recorded"}</strong></span></div><div className="client-health-answer-list">{Object.entries(intake.health_answers || {}).filter(([key]) => !key.endsWith("_details")).map(([key, answer]) => <div key={key}><span>{healthAnswerLabels[key] || key}</span><strong>{answer}</strong></div>)}</div></> : <p className="client-empty">No medical intake record is available.</p>}</section><section><div className="client-records-detail-heading"><div><p className="eyebrow">MEASUREMENTS & VITALS</p><h3>Progress over time</h3></div><BarChart3 size={18} /></div>{vitals.length ? <><div className="client-vitals-chart" aria-label="Weight progress chart">{vitals.map((item) => <div className="client-vital-bar" key={item.id}><span style={{ height: `${Math.max(8, ((Number(item.weight_kg) || 0) / maxWeight) * 100)}%` }} /><small>{dateLabel(item.recorded_on)}</small></div>)}</div><div className="client-vitals-table-wrap"><table className="client-vitals-table"><thead><tr><th>Date</th><th>Weight</th><th>Height</th><th>Resting HR</th><th>Blood pressure</th><th>Notes</th></tr></thead><tbody>{vitals.map((item) => <tr key={item.id}><td>{dateLabel(item.recorded_on)}</td><td>{item.weight_kg ? `${item.weight_kg} kg` : "—"}</td><td>{item.height_cm ? `${item.height_cm} cm` : "—"}</td><td>{item.resting_heart_rate ? `${item.resting_heart_rate} bpm` : "—"}</td><td>{item.systolic && item.diastolic ? `${item.systolic}/${item.diastolic}` : "—"}</td><td>{item.notes || "—"}</td></tr>)}</tbody></table></div></> : <p className="client-empty">No measurements have been recorded yet.</p>}</section><section><div className="client-records-detail-heading"><div><p className="eyebrow">ATTENDANCE HISTORY</p><h3>All recorded sessions</h3></div><Activity size={18} /></div>{attendance.length ? <div className="client-attendance-list">{attendance.map((item) => <div className="client-attendance-row" key={item.session_id}><div><strong>{item.title}</strong><span>{dateLabel(item.starts_at)} · {item.location || "Camp session"}</span></div><span className={`client-attendance-badge client-attendance-${item.attendance_status}`}>{item.attendance_status}</span></div>)}</div> : <p className="client-empty">No attendance records have been recorded yet.</p>}</section></div>}</section>;
 }
 
@@ -259,7 +273,9 @@ function ClientIntakeForm({
     setSaving(false);
     if (submit) {
       setSubmitted(true);
-      void notifyTelegram(session, "medical_submitted", { clientName: payload.full_legal_name || participant.first_name });
+      void notifyTelegram(session, existing?.submitted_at ? "medical_updated" : "medical_submitted", { clientName: payload.full_legal_name || participant.first_name, changed: existing?.submitted_at ? "Medical details or consent documents" : undefined });
+    } else if (existing?.submitted_at) {
+      void notifyTelegram(session, "medical_updated", { clientName: payload.full_legal_name || participant.first_name, changed: "Medical details or consent documents" });
     }
   }
 
@@ -417,7 +433,7 @@ export default function ClientPortalPage() {
     host.className = "client-records-preview-host";
     summary.insertAdjacentElement("afterend", host);
     const root: Root = createRoot(host);
-    root.render(<ClientRecordsPreview intake={intake} registrations={registrations} payments={payments} vitals={vitals} attendance={attendance} onMedical={() => setEditingIntake(true)} />);
+    root.render(<ClientRecordsPreview intake={intake} registrations={registrations} payments={payments} vitals={vitals} attendance={attendance} onMedical={() => setEditingIntake(true)} onReport={() => void downloadMedicalReport()} />);
     return () => { root.unmount(); host.remove(); };
   }, [attendance, intake, payments, registrations, vitals]);
 
@@ -428,6 +444,21 @@ export default function ClientPortalPage() {
     const payload = { phone: String(values.get("phone") || "").trim() || null, date_of_birth: String(values.get("date_of_birth") || "") || null, blood_type: String(values.get("blood_type") || "") || null, allergies: String(values.get("allergies") || "").trim() || null, medical_conditions: String(values.get("medical_conditions") || "").trim() || null, medications: String(values.get("medications") || "").trim() || null, emergency_contact_name: String(values.get("emergency_contact_name") || "").trim() || null, emergency_contact_phone: String(values.get("emergency_contact_phone") || "").trim() || null, medical_notes: String(values.get("medical_notes") || "").trim() || null };
     const result = await client.from("client_portal_profiles").update(payload).eq("user_id", session.user.id);
     setSaving(false); if (result.error) { setError(result.error.message); return; } setProfile({ ...profile, ...payload }); setNotice("Your details were saved.");
+  }
+
+  async function downloadMedicalReport() {
+    if (!client || !intake || !participant) return;
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) { setError("Allow pop-ups to download the medical report."); return; }
+    let signatureUrl = "";
+    if (intake.signature_file_path) {
+      const result = await client.storage.from("client-medical-documents").createSignedUrl(intake.signature_file_path, 600);
+      if (!result.error) signatureUrl = result.data.signedUrl;
+    }
+    const answers = intakeHealthQuestions.map(([key, question]) => `<tr><td>${escapeReportHtml(question)}</td><td>${escapeReportHtml(intake.health_answers?.[key] || "Not answered")}${intake.health_answers?.[`${key}_details`] ? `<br><small>${escapeReportHtml(intake.health_answers[`${key}_details`])}</small>` : ""}</td></tr>`).join("");
+    const report = `<!doctype html><html><head><meta charset="utf-8"><title>Stride Medical Report</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#202020;line-height:1.45;font-size:12px}h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;border-bottom:1px solid #bbb;padding-bottom:5px;margin:22px 0 10px}.brand{font-weight:700;color:#a47a00;letter-spacing:.08em;text-transform:uppercase}.meta{color:#555;margin-bottom:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.field{border-bottom:1px solid #ddd;padding:5px 0}.field b{display:block;font-size:10px;color:#666;text-transform:uppercase}.status{padding:8px;background:#f3f0e7;border:1px solid #d5bf70}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:7px;vertical-align:top}td:first-child{width:68%;font-weight:600}.signature{max-width:280px;max-height:110px;border:1px solid #aaa;margin-top:8px}.footer{margin-top:30px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:8px}.no-print{margin-top:20px;padding:10px 16px}@media print{.no-print{display:none}}</style></head><body><div class="brand">Stride Camp Manager</div><h1>Medical Intake Report</h1><div class="meta">Generated ${escapeReportHtml(new Date().toLocaleString())}</div><div class="grid"><div class="field"><b>Full legal name</b>${escapeReportHtml(intake.full_legal_name)}</div><div class="field"><b>Preferred name</b>${escapeReportHtml(intake.preferred_name || "—")}</div><div class="field"><b>Date of birth</b>${escapeReportHtml(intake.date_of_birth || "—")}</div><div class="field"><b>Phone</b>${escapeReportHtml(intake.phone || participant.phone || "—")}</div><div class="field"><b>Email</b>${escapeReportHtml(intake.email || participant.email || "—")}</div><div class="field"><b>Blood type</b>${escapeReportHtml(intake.blood_type || "—")}</div><div class="field"><b>Occupation</b>${escapeReportHtml(intake.occupation || "—")}</div><div class="field"><b>Camp / cohort</b>${escapeReportHtml(intake.bootcamp_or_cohort || "—")}</div></div><h2>Emergency contacts</h2><div class="grid"><div class="field"><b>Primary contact</b>${escapeReportHtml(intake.emergency_contact_1_name)} · ${escapeReportHtml(intake.emergency_contact_1_phone)}</div><div class="field"><b>Secondary contact</b>${escapeReportHtml(intake.emergency_contact_2_name || "—")} · ${escapeReportHtml(intake.emergency_contact_2_phone || "—")}</div></div><h2>Medical information</h2><table>${answers}</table><div class="field"><b>Other medical conditions</b>${escapeReportHtml(intake.other_medical_conditions || "None recorded")}</div><h2>Consent and review</h2><div class="status"><b>Consent accepted:</b> ${intake.consent_accepted ? "Yes" : "No"}<br><b>Submitted:</b> ${escapeReportHtml(intake.submitted_at || "Not submitted")}<br><b>Medical clearance:</b> ${escapeReportHtml(intake.medical_clearance_status)}${intake.medical_clearance_notes ? `<br><b>Review note:</b> ${escapeReportHtml(intake.medical_clearance_notes)}` : ""}</div><h2>Digital signature</h2>${signatureUrl ? `<img class="signature" src="${escapeReportHtml(signatureUrl)}" alt="Client digital signature">` : "<p>Signature image is not available.</p>"}<p><b>Consent documents:</b> ${intake.documents_submitted_at ? `Submitted ${escapeReportHtml(intake.documents_submitted_at)}. Signature and ID documents are retained securely by Stride Camp Manager.` : "Not submitted."}</p><div class="footer">Confidential personal and medical information. Handle securely.</div><button class="no-print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
+    reportWindow.document.write(report);
+    reportWindow.document.close();
   }
 
   async function submitPortalRequest(event: FormEvent<HTMLFormElement>) {

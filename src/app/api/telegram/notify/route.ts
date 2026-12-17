@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const events = new Set(["registration_created", "medical_submitted", "medical_reviewed", "payment_updated", "membership_updated", "attendance_saved", "staff_access_reviewed", "client_access_reviewed"]);
+const events = new Set(["registration_created", "medical_submitted", "medical_updated", "medical_reviewed", "payment_updated", "membership_updated", "attendance_saved", "staff_access_reviewed", "client_access_reviewed"]);
 
 function text(value: unknown, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 160) : fallback;
@@ -23,6 +23,7 @@ function messageFor(event: string, payload: Record<string, unknown>) {
   switch (event) {
     case "registration_created": return `New registration\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nEnrollment: ${text(payload.status, "registered")}`;
     case "medical_submitted": return `New medical intake submitted\nClient: ${text(payload.clientName, "Client")}\nStatus: submitted for staff review`;
+    case "medical_updated": return `Medical intake updated\nClient: ${text(payload.clientName, "Client")}\nStatus: returned to staff review\nChanged: ${text(payload.changed, "Medical details or consent documents")}`;
     case "medical_reviewed": return `Medical intake reviewed\nClient: ${text(payload.clientName, "Client")}\nDecision: ${text(payload.decision, "Updated")}\nNotes: ${text(payload.notes, "No additional notes")}`;
     case "payment_updated": return `Payment updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nPeriod: ${text(payload.period, "Camp registration")}\nStatus: ${text(payload.status, "Updated")}`;
     case "membership_updated": return `Client status updated\nClient: ${text(payload.clientName, "Client")}\nCamp: ${text(payload.campName, "Camp")}\nStatus: ${text(payload.status, "Updated")}`;
@@ -55,9 +56,9 @@ export async function POST(request: Request) {
   if (userError || !user.user) return NextResponse.json({ error: "Your session is no longer valid." }, { status: 401 });
   const { data: access, error: accessError } = await supabase.rpc("get_staff_access_status");
   const isStaff = !accessError && ["approved", "super_admin"].includes(String(access));
-  if (event === "medical_submitted" ? !isStaff && user.user.user_metadata?.account_type !== "client" : !isStaff) return NextResponse.json({ error: "You are not allowed to send this notification." }, { status: 403 });
+  if (event === "medical_submitted" || event === "medical_updated" ? !isStaff && user.user.user_metadata?.account_type !== "client" : !isStaff) return NextResponse.json({ error: "You are not allowed to send this notification." }, { status: 403 });
 
-  const updatedBy = event === "medical_submitted" && !isStaff ? "Client portal" : user.user.email || "Authenticated account";
+  const updatedBy = (event === "medical_submitted" || event === "medical_updated") && !isStaff ? "Client portal" : user.user.email || "Authenticated account";
   const telegramResponse = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: telegramChatId, text: `Stride Camp Manager\n\n${message}\nUpdated at: ${new Date().toISOString()}\nUpdated by: ${updatedBy}` }), cache: "no-store" });
   const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
   if (!telegramResponse.ok || !telegramResult?.ok) return NextResponse.json({ error: telegramResult?.description || "Telegram could not deliver the notification." }, { status: 502 });
