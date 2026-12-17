@@ -41,9 +41,12 @@ export async function POST(request: Request) {
     }),
     cache: "no-store",
   });
-  const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean } | null;
+  const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
   if (!telegramResponse.ok || !telegramResult?.ok) {
-    return NextResponse.json({ error: "Telegram could not deliver the test message." }, { status: 502 });
+    const reason = telegramResult?.description?.trim();
+    return NextResponse.json({
+      error: reason ? `Telegram rejected the message: ${reason}` : "Telegram could not deliver the test message.",
+    }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });
