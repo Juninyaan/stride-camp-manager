@@ -309,7 +309,19 @@ export default function ClientPortalPage() {
       campIds.length ? client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").in("camp_id", campIds).order("starts_at", { ascending: true }) : Promise.resolve({ data: [], error: null }),
     ]);
     if (campResult.error || sessionResult.error) { setError((campResult.error || sessionResult.error)?.message || "Unable to load your schedule"); setBusy(false); return; }
-    setPortalRequest(null); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments((paymentResult.data ?? []) as Payment[]); setVitals((vitalsResult.data ?? []) as Vital[]); setAttendance((attendanceResult.data ?? []) as Attendance[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
+    const monthlyPayments = (paymentResult.data ?? []) as Payment[];
+    const registrationPayments: Payment[] = nextRegistrations
+      .filter((item) => item.amount > 0 || item.payment_status !== "unpaid")
+      .map((item) => ({
+        id: `registration-${item.id}`,
+        camp_id: item.camp_id,
+        billing_month: "Camp registration",
+        due_date: item.expires_on ?? "",
+        amount: item.amount,
+        status: item.payment_status,
+        paid_at: item.paid_at,
+      }));
+    setPortalRequest(null); setProfile(profileResult.data as Profile); setRegistrations(nextRegistrations); setPayments(monthlyPayments.length ? monthlyPayments : registrationPayments); setVitals((vitalsResult.data ?? []) as Vital[]); setAttendance((attendanceResult.data ?? []) as Attendance[]); setCamps((campResult.data ?? []) as Camp[]); setSessions((sessionResult.data ?? []) as Session[]); setBusy(false);
   }
 
   // The loader is intentionally triggered only when auth context changes.
