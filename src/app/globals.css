@@ -1575,6 +1575,16 @@ body, .app-shell, .main-content, .dashboard-content {
 .client-vitals-latest small { color: var(--client-muted); font-size: 8px; font-weight: 700; letter-spacing: .55px; }
 .client-vitals-latest strong { color: var(--client-text); font-size: 13px; }
 .client-health-page-actions { display: flex; justify-content: flex-start; margin: 12px 0; }
+.client-attendance-panel { margin-top: 16px; }
+.client-attendance-list { display: grid; gap: 8px; }
+.client-attendance-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px; border: 1px solid #ece9df; border-radius: 8px; background: var(--client-surface-raised); }
+.client-attendance-row > div { display: grid; gap: 4px; min-width: 0; }
+.client-attendance-row strong { color: var(--client-text); font-size: 11px; }
+.client-attendance-row span:not(.client-attendance-badge) { color: var(--client-muted); font-size: 9px; }
+.client-attendance-badge { padding: 4px 7px; border-radius: 999px; font-size: 8px; font-weight: 750; text-transform: capitalize; }
+.client-attendance-present { background: #1d3324; color: #a8d18d; }
+.client-attendance-absent { background: #3b2020; color: #f1a6a6; }
+.client-attendance-excused { background: #342d17; color: #e6d693; }
 @media (max-width: 700px) { .client-health-status { align-items: flex-start; flex-direction: column; }.client-health-grid { grid-template-columns: 1fr; } }
 .portal-medical-review-list { display: grid; gap: 8px; }
 .portal-medical-review-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--border); }
