@@ -45,7 +45,7 @@ const dateLabel = (value: string) => new Intl.DateTimeFormat(undefined, { weekda
 const timeLabel = (value: string) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
 
 function ClientRecordsPreview({ intake, vitals, attendance }: { intake: ClientIntake | null; vitals: Vital[]; attendance: Attendance[] }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const present = attendance.filter((item) => item.attendance_status === "present").length;
   const rate = attendance.length ? Math.round((present / attendance.length) * 100) : 0;
   const latest = vitals.at(-1);
