@@ -1747,3 +1747,132 @@ body, .app-shell, .main-content, .dashboard-content {
 .client-portal .primary-button:hover { background: #efc94f; }
 .client-portal .camp-alert { border-color: #6e5a1e; background: #242014; color: var(--client-text); }
 @media (max-width: 760px) { .client-welcome { padding: 20px; } }
+
+/* Staff workspace polish */
+.app-shell .main-content {
+  background: radial-gradient(circle at 92% 0%, #211c0e 0, transparent 28%), var(--page-bg);
+}
+.app-shell .topbar {
+  min-height: 62px;
+  background: rgba(17, 17, 18, .92);
+  backdrop-filter: blur(12px);
+}
+.app-shell .dashboard-content {
+  padding-top: 28px;
+}
+.app-shell .module-heading {
+  margin-bottom: 28px;
+}
+.app-shell .module-heading h1 {
+  letter-spacing: -.8px;
+}
+.app-shell .panel,
+.app-shell .stat-card,
+.app-shell .athlete-list-panel,
+.app-shell .athlete-header,
+.app-shell .portal-intake-staff-panel,
+.app-shell .portal-medical-clearance-review,
+.app-shell .portal-medical-documents-review {
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .22);
+}
+.app-shell .panel-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.app-shell .portal-intake-staff-panel {
+  overflow: hidden;
+  border-color: #665622 !important;
+  background: linear-gradient(145deg, #1d1b16, var(--surface)) !important;
+}
+.app-shell .portal-intake-staff-panel > .panel-heading {
+  margin: -1px -1px 18px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #40371e;
+  background: linear-gradient(90deg, #242015, transparent);
+}
+.app-shell .portal-intake-staff-panel > .panel-heading > div:first-child::after {
+  display: block;
+  width: 42px;
+  height: 2px;
+  margin-top: 12px;
+  border-radius: 2px;
+  background: var(--gold);
+  content: "";
+}
+.app-shell .portal-intake-staff-content,
+.app-shell .portal-medical-clearance-review,
+.app-shell .portal-medical-documents-review {
+  margin-right: 18px;
+  margin-left: 18px;
+}
+.app-shell .portal-intake-staff-grid div,
+.app-shell .portal-intake-staff-contacts div,
+.app-shell .portal-intake-health-review > div {
+  border-color: #3e3e37;
+  background: rgba(255, 255, 255, .025);
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.app-shell .portal-intake-staff-grid div:hover,
+.app-shell .portal-intake-staff-contacts div:hover,
+.app-shell .portal-intake-health-review > div:hover {
+  border-color: #75612b;
+  background: rgba(223, 185, 67, .06);
+  transform: translateY(-1px);
+}
+.app-shell .portal-intake-health-review > div strong {
+  padding: 3px 8px;
+  border: 1px solid #5c4b20;
+  border-radius: 999px;
+  background: #292416;
+  color: var(--gold-bright) !important;
+  font-size: 10px;
+  letter-spacing: .3px;
+}
+.app-shell .portal-intake-other {
+  padding: 14px;
+  border: 1px solid #3e3e37;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .025);
+}
+.app-shell .portal-intake-staff-panel .secondary-button {
+  border-color: #806b30;
+  background: #292416;
+  color: var(--gold-bright);
+}
+.app-shell .portal-intake-staff-panel .secondary-button:hover {
+  border-color: var(--gold);
+  background: #3a3018;
+}
+.app-shell .athlete-list-panel {
+  border-color: #3f3f3d;
+  background: linear-gradient(180deg, #1d1d1e, var(--surface)) !important;
+}
+.app-shell .athlete-list-panel .panel-heading {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.app-shell .athlete-item {
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+}
+.app-shell .athlete-item-active,
+.app-shell .athlete-item-active:hover {
+  border-color: #665622;
+  background: linear-gradient(90deg, #302713, #211d12);
+  box-shadow: inset 3px 0 var(--gold);
+}
+.app-shell .athlete-header {
+  border-color: #665622 !important;
+  background: linear-gradient(120deg, #211d12, var(--surface)) !important;
+}
+@media (max-width: 700px) {
+  .app-shell .portal-intake-staff-content,
+  .app-shell .portal-medical-clearance-review,
+  .app-shell .portal-medical-documents-review { margin-right: 12px; margin-left: 12px; }
+  .app-shell .portal-intake-staff-panel > .panel-heading { padding: 15px; }
+  .app-shell .panel-heading-actions { width: 100%; justify-content: flex-start; }
+}
