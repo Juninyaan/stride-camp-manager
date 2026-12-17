@@ -1590,6 +1590,24 @@ body, .app-shell, .main-content, .dashboard-content {
 .client-vitals-table td { color: var(--client-text); }
 .client-records-detail .client-attendance-list { display: grid; gap: 7px; }
 .client-records-detail .client-attendance-row { border-color: #3b351f; background: #201e17; }
+.client-records-detail > section:nth-child(2) > .client-vitals-chart,
+.client-records-detail > section:nth-child(2) > .client-vitals-table-wrap { display: none; }
+.client-metric-graph-host { display: grid; gap: 12px; }
+.client-metric-graph { display: grid; gap: 10px; }
+.client-metric-switcher { display: flex; flex-wrap: wrap; gap: 6px; }
+.client-metric-switcher button { min-height: 29px; padding: 0 9px; border: 1px solid #4a4025; border-radius: 6px; background: #171611; color: var(--client-muted); font-size: 9px; font-weight: 700; cursor: pointer; }
+.client-metric-switcher button:hover, .client-metric-switcher .client-metric-active { border-color: var(--client-gold); background: #342d17; color: var(--client-gold); }
+.client-metric-chart { height: 220px; padding: 8px 4px 0; border-bottom: 1px solid #5a5239; background: linear-gradient(to bottom, transparent 0%, transparent 49%, #242116 50%, transparent 51%); }
+.client-metric-chart svg { width: 100%; height: 100%; overflow: visible; }
+.client-metric-gridline { stroke: #3b351f; stroke-width: .4; stroke-dasharray: 1 2; }
+.client-metric-axis { stroke: #6a6249; stroke-width: .5; }
+.client-metric-line { fill: none; stroke: var(--client-gold); stroke-width: .9; stroke-dasharray: 1.8 1.8; vector-effect: non-scaling-stroke; }
+.client-metric-dot { fill: var(--client-gold); stroke: #171611; stroke-width: .8; vector-effect: non-scaling-stroke; }
+.client-metric-value { fill: var(--client-text); font-size: 3.2px; font-weight: 700; }
+.client-metric-date { fill: var(--client-muted); font-size: 3.1px; }
+.client-metric-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--client-muted); font-size: 9px; }
+.client-metric-caption strong { color: var(--client-text); font-size: 11px; }
+.client-all-measurements { display: block !important; }
 @media (max-width: 700px) { .client-records-fields { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .client-records-grid { grid-template-columns: 1fr; } .client-records-preview .client-panel-heading { align-items: flex-start; flex-direction: column; } }
 .client-health-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; padding: 11px 12px; border: 1px solid #e2d59b; border-radius: 9px; background: #fff8db; color: #6f5916; }
