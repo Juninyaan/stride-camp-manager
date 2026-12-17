@@ -1570,6 +1570,27 @@ body, .app-shell, .main-content, .dashboard-content {
 .client-records-grid small { color: var(--client-muted); font-size: 8px; font-weight: 750; letter-spacing: .6px; }
 .client-records-grid strong { color: var(--client-text); font-size: 13px; }
 .client-records-grid span:not(.client-summary-icon) { color: var(--client-muted); font-size: 9px; }
+.client-records-detail { display: grid; gap: 16px; margin-top: 16px; }
+.client-records-detail > section { padding: 15px; border: 1px solid #3b351f; border-radius: 9px; background: #201e17; }
+.client-records-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.client-records-detail-heading h3 { margin: 3px 0 0; color: var(--client-text); font-size: 14px; }
+.client-records-detail-heading > svg { color: var(--client-gold); }
+.client-records-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 13px; }
+.client-records-fields span { display: grid; gap: 4px; min-width: 0; padding: 9px; border: 1px solid #3b351f; border-radius: 7px; }
+.client-records-fields small { color: var(--client-muted); font-size: 8px; font-weight: 750; letter-spacing: .6px; }
+.client-records-fields strong { overflow-wrap: anywhere; color: var(--client-text); font-size: 10px; }
+.client-records-detail .client-health-answer-list { display: grid; gap: 0; }
+.client-records-detail .client-health-answer-list > div { border-bottom-color: #3b351f; }
+.client-records-detail .client-health-answer-list span { color: var(--client-muted); }
+.client-records-detail .client-health-answer-list strong { color: var(--client-text); }
+.client-vitals-table-wrap { overflow-x: auto; }
+.client-vitals-table { width: 100%; min-width: 620px; border-collapse: collapse; color: var(--client-text); font-size: 9px; }
+.client-vitals-table th { color: var(--client-muted); font-size: 8px; letter-spacing: .4px; text-align: left; text-transform: uppercase; }
+.client-vitals-table th, .client-vitals-table td { padding: 8px 6px; border-bottom: 1px solid #3b351f; white-space: nowrap; }
+.client-vitals-table td { color: var(--client-text); }
+.client-records-detail .client-attendance-list { display: grid; gap: 7px; }
+.client-records-detail .client-attendance-row { border-color: #3b351f; background: #201e17; }
+@media (max-width: 700px) { .client-records-fields { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .client-records-grid { grid-template-columns: 1fr; } .client-records-preview .client-panel-heading { align-items: flex-start; flex-direction: column; } }
 .client-health-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; padding: 11px 12px; border: 1px solid #e2d59b; border-radius: 9px; background: #fff8db; color: #6f5916; }
 .client-health-status strong { font-size: 12px; }
