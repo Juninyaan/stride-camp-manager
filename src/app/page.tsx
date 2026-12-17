@@ -226,6 +226,10 @@ function HomeWorkspace() {
       setFormError("The camp end date must be on or after its start date.");
       return;
     }
+    if (!Number.isInteger(values.capacity) || values.capacity < 1 || values.capacity > 40) {
+      setFormError("Camp capacity must be between 1 and 40 participants.");
+      return;
+    }
     if (Boolean(values.regularStartTime) !== Boolean(values.regularEndTime) ||
       (values.regularStartTime && values.regularEndTime <= values.regularStartTime)) {
       setFormError("Enter both regular session times, with the end time after the start time.");
