@@ -111,3 +111,20 @@ $$;
 
 revoke all on function public.list_submitted_client_medical_intakes() from public, anon;
 grant execute on function public.list_submitted_client_medical_intakes() to authenticated;
+
+-- If the document step completes, the intake must be considered submitted even
+-- if an older client bundle sent the initial save request as a draft.
+create or replace function public.ensure_client_medical_intake_submitted()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.documents_submitted_at is not null and old.documents_submitted_at is null then
+    new.submitted_at = coalesce(new.submitted_at, now());
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists client_medical_intake_submission_guard on public.client_portal_medical_intakes;
+create trigger client_medical_intake_submission_guard
+before update on public.client_portal_medical_intakes
+for each row execute function public.ensure_client_medical_intake_submitted();

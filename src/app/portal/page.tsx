@@ -145,7 +145,7 @@ function ClientIntakeForm({
     const form = new FormData(event.currentTarget);
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const action = form.get("action");
-    const submit = submitIntent.current || submitter?.value === "submit" || action === "submit" || (submitter === null && action === null && form.get("consent_accepted") === "on");
+    const submit = submitIntent.current || submitter?.value === "submit" || submitter?.textContent?.includes("Submit") || action === "submit" || (submitter === null && action === null && form.get("consent_accepted") === "on");
     submitIntent.current = false;
     const healthAnswers = Object.fromEntries(intakeHealthQuestions.flatMap(([key]) => [
       [key, String(form.get(`health_${key}`) || "")],
