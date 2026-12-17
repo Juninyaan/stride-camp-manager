@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { Check, Clock3, FileClock, Search, SlidersHorizontal } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 import {
   formatDateYear,
   formatMoney,
@@ -38,6 +40,7 @@ function monthInputDefault() {
 }
 
 export function MonthlyPaymentManager({ camps, participants, payments, client }: Props) {
+  const { session } = useSupabase();
   const [paymentRows, setPaymentRows] = useState<MonthlyPayment[] | null>(null);
   const [month, setMonth] = useState(monthInputDefault);
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -171,6 +174,10 @@ export function MonthlyPaymentManager({ camps, participants, payments, client }:
       setNotice(`Payment moved to ${new Date(`${dueMonth}-01T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" })}. Its original billing month remains unchanged.`);
     }
 
+    void notifyTelegram(session, "payment_updated", {
+      campName: campById.get(action.payment.campId)?.name,
+      status: action.type === "paid" ? "paid" : action.type === "adjust" ? "adjusted" : "deferred",
+    });
     setAction(null);
     setBusy(false);
   }
