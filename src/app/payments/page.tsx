@@ -16,6 +16,8 @@ import {
   type Registration,
 } from "@/lib/camp-model";
 import { useCampWorkspace } from "@/lib/use-camp-workspace";
+import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 
 type PaymentFilter = "all" | "due" | "paid" | "waitlisted" | "inactive";
 
@@ -37,6 +39,7 @@ function matchesFilter(registration: Registration, filter: PaymentFilter) {
 
 export default function PaymentsPage() {
   const { data, loading, error, client, reload } = useCampWorkspace();
+  const { session } = useSupabase();
   const [view, setView] = useState<"monthly" | "registrations">("registrations");
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [campFilter, setCampFilter] = useState("");
@@ -62,6 +65,7 @@ export default function PaymentsPage() {
       return;
     }
     setActionNotice(`Payment status updated to ${status}.`);
+    void notifyTelegram(session, "payment_updated", { campName: data.camps.find((camp) => camp.id === registration.campId)?.name, status });
     setSavingId("");
     reload();
   }
@@ -82,6 +86,7 @@ export default function PaymentsPage() {
       return;
     }
     setActionNotice(`Client status updated to ${status}.`);
+    void notifyTelegram(session, "membership_updated", { campName: data.camps.find((camp) => camp.id === registration.campId)?.name, status });
     setSavingId("");
     reload();
   }

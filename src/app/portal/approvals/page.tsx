@@ -5,6 +5,7 @@ import { Check, Clock3, Link2, ShieldCheck, UserRound, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 
 type Candidate = { id: string; first_name: string; last_name: string | null; phone: string | null };
 type Request = { id: string; email: string; first_name: string; last_name: string | null; phone: string; date_of_birth: string | null; status: string; created_at: string; suggested_matches: Candidate[] };
@@ -15,7 +16,7 @@ type AuditLog = { id: string; action: string; entity_type: string; details: Reco
 const nameOf = (person: Candidate | Request) => [person.first_name, person.last_name].filter(Boolean).join(" ");
 
 export default function PortalApprovalsPage() {
-  const { client } = useSupabase();
+  const { client, session } = useSupabase();
   const [requests, setRequests] = useState<Request[]>([]);
   const [medicalReviews, setMedicalReviews] = useState<MedicalReview[]>([]);
   const [staffRequests, setStaffRequests] = useState<StaffRequest[]>([]);
@@ -58,6 +59,7 @@ export default function PortalApprovalsPage() {
     setBusy("");
     if (result.error) { setError(result.error.message); return; }
     setNotice(action === "approve" ? `Linked ${request.email} to the selected client record.` : `Rejected the request from ${request.email}.`);
+    void notifyTelegram(session, "client_access_reviewed", { email: request.email, decision: action === "approve" ? "approved" : "rejected" });
     await load();
   }
 
@@ -68,6 +70,7 @@ export default function PortalApprovalsPage() {
     setBusy("");
     if (result.error) { setError(result.error.message); return; }
     setNotice(action === "approve" ? `Approved staff access for ${request.email}.` : `Rejected staff access for ${request.email}.`);
+    void notifyTelegram(session, "staff_access_reviewed", { email: request.email, decision: action === "approve" ? "approved" : "rejected" });
     await load();
   }
 

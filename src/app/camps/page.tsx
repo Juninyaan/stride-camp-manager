@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type FormEvent, type MouseEvent as React
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { Activity, CalendarDays, Clock3, Download, MapPin, Plus, Tag, Users, X } from "lucide-react";
@@ -331,6 +332,7 @@ function CampRoster() {
       setRegistrations((current) => [...current, result.registration!]);
     }
     const message = `${fullName(athlete)} added to ${selected.name}${status === "waitlisted" ? " (waitlisted; camp is full)" : ""}.`;
+    void notifyTelegram(session, "registration_created", { campName: selected.name });
     setSaving(false);
     if (again) { formElement.reset(); setModalNotice(message); return; }
     setNotice(message);

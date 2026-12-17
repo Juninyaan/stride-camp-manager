@@ -7,6 +7,7 @@ import { useSupabase } from "@/lib/supabase-context";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { TelegramTestButton } from "@/components/telegram-test-button";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 import {
   Activity,
   ArrowRight,
@@ -309,7 +310,10 @@ function HomeWorkspace() {
     setParticipants((current) => [{ id, ...values, ...emptyHealth, monthlyFeeOverride: null, monthlyFeeReason: "", archivedAt: "" }, ...current]);
     if (targetCamp) {
       const result = await createRegistration(liveClient, targetCamp, targetCamp.enrolled, id, true);
-      if (result.registration) setRegistrations((current) => [...current, result.registration!]);
+      if (result.registration) {
+        setRegistrations((current) => [...current, result.registration!]);
+        void notifyTelegram(session, "registration_created", { campName: targetCamp.name });
+      }
       else setPageError(`The athlete was added, but camp registration failed: ${result.error}`);
     }
     setSaving(false);
@@ -449,6 +453,12 @@ function HomeWorkspace() {
       ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
     ]);
     setSessions((current) => current.map((item) => item.id === sessionId ? { ...item, status: "completed" } : item));
+    void notifyTelegram(session, "attendance_saved", {
+      sessionTitle: attendanceSession.title,
+      present: entries.filter(([, status]) => status === "present").length,
+      absent: entries.filter(([, status]) => status === "absent").length,
+      excused: entries.filter(([, status]) => status === "excused").length,
+    });
     setSaving(false);
     closeModal();
   }

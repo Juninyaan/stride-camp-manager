@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent
 import { createRoot, type Root } from "react-dom/client";
 import { Activity, ArrowRight, BarChart3, CalendarDays, CheckCircle2, Clock3, FileText, HeartPulse, LogOut, LockKeyhole, Mail, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 
 type Participant = { id: string; first_name: string; last_name: string; email: string | null; phone: string | null };
 type Camp = { id: string; name: string; location: string | null; start_date: string; end_date: string };
@@ -256,7 +257,10 @@ function ClientIntakeForm({
     }
     setNotice(submit ? "Your medical intake was submitted successfully and is now available for staff review." : "Draft saved. You can return and finish it later.");
     setSaving(false);
-    if (submit) setSubmitted(true);
+    if (submit) {
+      setSubmitted(true);
+      void notifyTelegram(session, "medical_submitted");
+    }
   }
 
   async function uploadClearance(event: FormEvent<HTMLFormElement>) {

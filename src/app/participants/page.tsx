@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type FormEvent, type MouseEvent as React
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
+import { notifyTelegram } from "@/lib/telegram-notifications";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { ParticipantImport } from "@/components/participant-import";
@@ -166,6 +167,7 @@ function AthleteRecords() {
     if (result.error) { setPageError(`Could not update medical clearance: ${result.error.message}`); setPortalMedicalBusy(false); return; }
     setPortalMedicalBusy(false);
     setPortalIntake((current) => current ? { ...current, medical_clearance_status: status, medical_clearance_notes: note, medically_fit_for_exercise: status === "approved" } : current);
+    void notifyTelegram(session, "medical_reviewed", { clientName: [selected.firstName, selected.lastName].filter(Boolean).join(" "), decision: status });
   }
 
   async function viewClearanceLetter() {
