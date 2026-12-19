@@ -43,6 +43,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
             <Link aria-current={active === "dashboard" ? "page" : undefined} className={`nav-link ${active === "dashboard" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Dashboard</Link>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "staff" ? "page" : undefined} className={`nav-link ${active === "staff" ? "nav-link-active" : ""}`} href="/staff" onClick={closeNav}><UserCog size={18} />Staff</Link>}
           </div>
           <div className="nav-section">
             <p className="nav-label">OPERATIONS</p>
@@ -58,7 +59,6 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
           <div className="nav-section">
             <p className="nav-label">ADMINISTRATION</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
-            {staffAccessStatus === "super_admin" && <Link aria-current={active === "staff" ? "page" : undefined} className={`nav-link ${active === "staff" ? "nav-link-active" : ""}`} href="/staff" onClick={closeNav}><UserCog size={18} />Staff manager</Link>}
             {staffAccessStatus === "super_admin" && <div className="nav-admin-note"><ShieldCheck size={14} /><span>Super admin controls enabled</span></div>}
           </div>
         </nav>
