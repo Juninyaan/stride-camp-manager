@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fullName, isTelegramGroupMember, loadTelegramAttendanceSession, serviceClient, verifyTelegramInitData, type AttendanceStatus } from "@/lib/telegram-attendance";
+import { fullName, isTelegramGroupMember, loadTelegramAttendanceSession, loadTelegramAttendanceSessionSummaries, serviceClient, verifyTelegramInitData, type AttendanceStatus } from "@/lib/telegram-attendance";
 
 export const dynamic = "force-dynamic";
 type MarksBody = { sessionId?: unknown; marks?: unknown };
@@ -19,8 +19,11 @@ export async function GET(request: Request) {
   const auth = await authorize(request);
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: 403 });
   const sessionId = new URL(request.url).searchParams.get("session");
-  if (!sessionId) return NextResponse.json({ error: "A session is required." }, { status: 400 });
-  try { const session = await loadTelegramAttendanceSession(auth.client, sessionId); return session ? NextResponse.json({ session }) : NextResponse.json({ error: "This session is unavailable or cancelled." }, { status: 404 }); }
+  try {
+    if (!sessionId) return NextResponse.json({ sessions: await loadTelegramAttendanceSessionSummaries(auth.client) });
+    const session = await loadTelegramAttendanceSession(auth.client, sessionId);
+    return session ? NextResponse.json({ session }) : NextResponse.json({ error: "This session is unavailable or cancelled." }, { status: 404 });
+  }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not load attendance." }, { status: 500 }); }
 }
 

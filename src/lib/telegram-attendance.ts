@@ -12,6 +12,7 @@ export type TelegramAttendanceSession = {
   roster: TelegramRosterPerson[];
   attendance: { participant_id: string; status: AttendanceStatus }[];
 };
+export type TelegramAttendanceSessionSummary = Pick<TelegramAttendanceSession, "id" | "title" | "starts_at" | "ends_at" | "location" | "camp">;
 
 export function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -59,6 +60,24 @@ export async function loadTelegramAttendanceSession(client: SupabaseClient, sess
   const attendanceResult = await client.from("attendance").select("participant_id, status").eq("session_id", sessionId);
   if (attendanceResult.error) throw attendanceResult.error;
   return { id: sessionResult.data.id, title: sessionResult.data.title, starts_at: sessionResult.data.starts_at, ends_at: sessionResult.data.ends_at, location: sessionResult.data.location, camp: campResult.data, roster: (peopleResult.data ?? []) as TelegramRosterPerson[], attendance: (attendanceResult.data ?? []) as { participant_id: string; status: AttendanceStatus }[] };
+}
+
+export async function loadTelegramAttendanceSessionSummaries(client: SupabaseClient): Promise<TelegramAttendanceSessionSummary[]> {
+  const now = new Date();
+  const from = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+  const to = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+  const sessionsResult = await client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: true });
+  if (sessionsResult.error) throw sessionsResult.error;
+  const sessions = sessionsResult.data ?? [];
+  if (!sessions.length) return [];
+  const campIds = [...new Set(sessions.map((session) => session.camp_id))];
+  const campsResult = await client.from("camps").select("id, name, created_by").in("id", campIds);
+  if (campsResult.error) throw campsResult.error;
+  const camps = new Map((campsResult.data ?? []).map((camp) => [camp.id, camp]));
+  return sessions.flatMap((session) => {
+    const camp = camps.get(session.camp_id);
+    return camp ? [{ id: session.id, title: session.title, starts_at: session.starts_at, ends_at: session.ends_at, location: session.location, camp }] : [];
+  });
 }
 
 export function fullName(person: Pick<TelegramRosterPerson, "first_name" | "last_name">) { return [person.first_name, person.last_name].filter(Boolean).join(" "); }

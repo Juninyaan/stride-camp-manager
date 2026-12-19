@@ -2035,5 +2035,13 @@ body, .app-shell, .main-content, .dashboard-content {
 .telegram-error, .telegram-inline-error { color: #f0a69a; }
 .telegram-inline-error, .telegram-inline-success { margin: 12px 0 0; font-size: 11px; }
 .telegram-inline-success { color: #9de0a6; }
+.telegram-session-picker { display: grid; gap: 10px; }
+.telegram-session-picker h1 { margin: 0; font-size: 23px; }
+.telegram-session-picker > p:not(.eyebrow) { margin: 0 0 8px; color: #aeb7ab; font-size: 12px; line-height: 1.5; }
+.telegram-session-option { display: grid; gap: 4px; width: 100%; padding: 13px; border: 1px solid #ffffff18; border-radius: 10px; background: #161b16; color: #f1f4ee; text-align: left; cursor: pointer; }
+.telegram-session-option:hover { border-color: #d1a928; background: #20251b; }
+.telegram-session-option strong { font-size: 13px; }
+.telegram-session-option span, .telegram-session-option small { color: #b8c0b5; font-size: 11px; }
+.telegram-session-option small { color: #d1a928; }
 .telegram-spin { animation: telegram-spin 1s linear infinite; }
 @keyframes telegram-spin { to { transform: rotate(360deg); } }
