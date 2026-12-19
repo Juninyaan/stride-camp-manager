@@ -2005,3 +2005,35 @@ body, .app-shell, .main-content, .dashboard-content {
   box-shadow: 0 12px 24px rgba(0, 0, 0, .24);
   transform: translateY(-2px);
 }
+
+/* Telegram trainer attendance mini-app */
+.telegram-attendance-page { min-height: 100vh; padding: 18px 12px 28px; background: #111511; color: #f4f5ef; font-family: Arial, sans-serif; }
+.telegram-attendance-card { width: min(100%, 560px); margin: 0 auto; padding: 18px; border: 1px solid #d1a92855; border-radius: 18px; background: #1c211c; box-shadow: 0 18px 50px #0005; }
+.telegram-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; font-size: 15px; font-weight: 700; }
+.telegram-brand .brand-mark { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 8px; background: #d1a928; color: #171813; font-weight: 800; }
+.telegram-brand span span { color: #d1a928; font-weight: 400; }
+.telegram-session-heading { padding-bottom: 18px; border-bottom: 1px solid #ffffff17; }
+.telegram-session-heading h1 { margin: 4px 0 4px; font-size: 24px; }
+.telegram-session-heading h2 { margin: 0; color: #d9dbd2; font-size: 16px; font-weight: 500; }
+.telegram-session-heading p:last-child { margin: 8px 0 0; color: #abb3a8; font-size: 12px; }
+.telegram-summary { display: flex; gap: 14px; padding: 14px 0; color: #d1a928; font-size: 12px; }
+.telegram-summary span { display: inline-flex; align-items: center; gap: 6px; }
+.telegram-bulk-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.telegram-bulk-actions button, .telegram-status-options button { border: 1px solid #ffffff20; border-radius: 8px; background: #252c25; color: #cbd1c6; font-size: 11px; padding: 8px 10px; }
+.telegram-bulk-actions button:hover, .telegram-status-options button:hover { border-color: #d1a928; }
+.telegram-roster { display: grid; gap: 8px; }
+.telegram-roster-row { display: grid; gap: 10px; padding: 12px; border: 1px solid #ffffff12; border-radius: 11px; background: #161b16; }
+.telegram-roster-row strong { display: block; font-size: 13px; }
+.telegram-roster-row small { display: block; margin-top: 4px; color: #909990; font-size: 10px; }
+.telegram-status-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.telegram-status-options button.is-present { border-color: #6db87c; background: #28432d; color: #b9ebc0; }
+.telegram-status-options button.is-absent { border-color: #c27568; background: #492c28; color: #f0b8ae; }
+.telegram-status-options button.is-excused { border-color: #c6a94d; background: #4a3d1d; color: #efd77d; }
+.telegram-submit { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 10px; background: #d1a928; color: #191a13; font-size: 13px; font-weight: 700; }
+.telegram-submit:disabled { opacity: .6; }
+.telegram-state { display: grid; min-height: 240px; place-items: center; color: #b8c0b5; text-align: center; }
+.telegram-error, .telegram-inline-error { color: #f0a69a; }
+.telegram-inline-error, .telegram-inline-success { margin: 12px 0 0; font-size: 11px; }
+.telegram-inline-success { color: #9de0a6; }
+.telegram-spin { animation: telegram-spin 1s linear infinite; }
+@keyframes telegram-spin { to { transform: rotate(360deg); } }
