@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, CalendarDays, CheckSquare, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CalendarDays, CheckSquare, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals" | "staff";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -58,6 +58,7 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
           <div className="nav-section">
             <p className="nav-label">ADMINISTRATION</p>
             <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "staff" ? "page" : undefined} className={`nav-link ${active === "staff" ? "nav-link-active" : ""}`} href="/staff" onClick={closeNav}><UserCog size={18} />Staff manager</Link>}
             {staffAccessStatus === "super_admin" && <div className="nav-admin-note"><ShieldCheck size={14} /><span>Super admin controls enabled</span></div>}
           </div>
         </nav>
