@@ -19,13 +19,29 @@ export default function TelegramAttendancePage() {
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [sessionId, setSessionId] = useState("");
 
   useEffect(() => { const params = new URLSearchParams(window.location.search); setSessionId(params.get("session") || params.get("startapp") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || ""); }, []);
+  useEffect(() => {
+    if (!loading) return;
+    const timeout = window.setTimeout(() => {
+      setLoading(false);
+      setError("The attendance service took too long to respond. Please close and reopen the Mini App.");
+    }, 15000);
+    return () => window.clearTimeout(timeout);
+  }, [loading]);
 
   async function load() {
     if (!sessionId) { setError("This attendance link is missing its session."); setLoading(false); return; }
-    const initData = window.Telegram?.WebApp?.initData || "";
+    let initData = window.Telegram?.WebApp?.initData || "";
+    for (let attempt = 0; !initData && attempt < 20; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      initData = window.Telegram?.WebApp?.initData || "";
+    }
     if (!initData) { setError("Open this link inside Telegram to mark attendance."); setLoading(false); return; }
     window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand();
-    const response = await fetch(`/api/telegram/attendance?session=${encodeURIComponent(sessionId)}`, { headers: { "x-telegram-init-data": initData }, cache: "no-store" });
+    const controller = new AbortController();
+    const requestTimeout = window.setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(`/api/telegram/attendance?session=${encodeURIComponent(sessionId)}`, { headers: { "x-telegram-init-data": initData }, cache: "no-store", signal: controller.signal }).catch(() => null);
+    window.clearTimeout(requestTimeout);
+    if (!response) { setError("Could not connect to the attendance service. Please close and reopen the Mini App."); setLoading(false); return; }
     const result = await response.json().catch(() => null) as { session?: TelegramAttendanceSession; error?: string } | null;
     if (!response.ok || !result?.session) { setError(result?.error || "Could not load this session."); setLoading(false); return; }
     setData(result.session); setMarks(Object.fromEntries(result.session.attendance.map((item) => [item.participant_id, item.status]))); setLoading(false);
