@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   if (!cronSecret || authorization !== `Bearer ${cronSecret}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const token = process.env.TELEGRAM_BOT_TOKEN; const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim().replace(/^['"]|['"]$/g, ""); const client = serviceClient();
   if (!token || !chatId || !client) return NextResponse.json({ error: "Telegram reminder service is not configured." }, { status: 503 });
-  const now = new Date(); const from = new Date(now.getTime() + 25 * 60 * 1000).toISOString(); const to = new Date(now.getTime() + 35 * 60 * 1000).toISOString();
+  const now = new Date(); const from = new Date(now.getTime() - 60 * 60 * 1000).toISOString(); const to = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const sessionsResult = await client.from("sessions").select("id, camp_id, title, starts_at, ends_at, status, location").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: true });
   if (sessionsResult.error) return NextResponse.json({ error: sessionsResult.error.message }, { status: 500 });
   let sent = 0;
