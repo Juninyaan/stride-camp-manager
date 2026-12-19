@@ -97,8 +97,10 @@ function isValidHttpUrl(value: string | undefined): value is string {
 }
 
 export function SupabaseProvider({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = rawPathname === "/telegram/attendance" ? "/portal" : rawPathname;
   const router = useRouter();
+  const isTelegramAttendance = rawPathname === "/telegram/attendance";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -170,8 +172,8 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
   }, [client]);
 
   useEffect(() => {
-    if (!loading && portalOnly && pathname !== "/portal") router.replace("/portal");
-  }, [loading, pathname, portalOnly, router]);
+    if (!loading && portalOnly && pathname !== "/portal" && !isTelegramAttendance) router.replace("/portal");
+  }, [isTelegramAttendance, loading, pathname, portalOnly, router]);
 
   const value = useMemo(() => ({ client, session, loading, portalOnly, staffAccessStatus }), [client, session, loading, portalOnly, staffAccessStatus]);
 
@@ -179,7 +181,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     return <main className="auth-screen"><div className="auth-loading"><Activity size={22} />Loading your workspace…</div></main>;
   }
 
-  if (session && !portalOnly && ["pending", "rejected"].includes(staffAccessStatus) && pathname !== "/portal") {
+  if (session && !portalOnly && ["pending", "rejected"].includes(staffAccessStatus) && pathname !== "/portal" && !isTelegramAttendance) {
     return <main className="auth-screen"><section className="auth-card"><span className="auth-lock"><LockKeyhole size={19} /></span><p className="eyebrow">STAFF ACCESS</p><h1>{staffAccessStatus === "pending" ? "Approval pending" : "Access not approved"}</h1><p>{staffAccessStatus === "pending" ? "Your registration has been sent to the primary super administrator for review." : "The primary super administrator has not approved this staff account."}</p><button className="secondary-button" onClick={() => void client?.auth.signOut()} type="button">Sign out</button></section></main>;
   }
 
