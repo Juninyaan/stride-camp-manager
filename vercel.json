@@ -1,8 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "outputDirectory": ".next",
-  "crons": [
-    { "path": "/api/telegram/session-reminders", "schedule": "* * * * *" }
-  ]
+  "outputDirectory": ".next"
 }
