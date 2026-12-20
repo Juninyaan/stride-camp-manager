@@ -1,6 +1,5 @@
 "use client";
 
-import Script from "next/script";
 import { useEffect, useMemo, useState } from "react";
 import { Check, LoaderCircle, UsersRound } from "lucide-react";
 import type { AttendanceStatus, TelegramAttendanceSession, TelegramAttendanceSessionSummary } from "@/lib/telegram-attendance";
@@ -12,6 +11,12 @@ const options: { value: AttendanceStatus; label: string }[] = [
 ];
 const dateTime = (value: string) => new Date(value).toLocaleString(undefined, { weekday: "short", day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 const fullName = (person: { first_name: string; last_name: string | null }) => [person.first_name, person.last_name].filter(Boolean).join(" ");
+const telegramInitData = () => {
+  const sdkData = window.Telegram?.WebApp?.initData || "";
+  if (sdkData) return sdkData;
+  const hash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : window.location.hash;
+  return new URLSearchParams(hash).get("tgWebAppData") || "";
+};
 
 export default function TelegramAttendancePage() {
   const [data, setData] = useState<TelegramAttendanceSession | null>(null);
@@ -31,12 +36,12 @@ export default function TelegramAttendancePage() {
 
   async function load() {
     if (!sessionId) { setError("This attendance link is missing its session."); setLoading(false); return; }
-    let initData = window.Telegram?.WebApp?.initData || "";
+    let initData = telegramInitData();
     for (let attempt = 0; !initData && attempt < 20; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 250));
-      initData = window.Telegram?.WebApp?.initData || "";
+      initData = telegramInitData();
     }
-    if (!initData) { setError("Open this link inside Telegram to mark attendance."); setLoading(false); return; }
+    if (!initData) { setError("Telegram did not provide Mini App identity data. Close this window and reopen the link from Telegram."); setLoading(false); return; }
     window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand();
     const controller = new AbortController();
     const requestTimeout = window.setTimeout(() => controller.abort(), 10000);
@@ -48,12 +53,12 @@ export default function TelegramAttendancePage() {
     setData(result.session); setMarks(Object.fromEntries(result.session.attendance.map((item) => [item.participant_id, item.status]))); setLoading(false);
   }
   async function loadAvailableSessions() {
-    let initData = window.Telegram?.WebApp?.initData || "";
+    let initData = telegramInitData();
     for (let attempt = 0; !initData && attempt < 20; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 250));
-      initData = window.Telegram?.WebApp?.initData || "";
+      initData = telegramInitData();
     }
-    if (!initData) { setError("Open this attendance link inside Telegram to see available sessions."); setLoading(false); return; }
+    if (!initData) { setError("Telegram did not provide Mini App identity data. Close this window and reopen the link from Telegram."); setLoading(false); return; }
     window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand();
     const response = await fetch("/api/telegram/attendance", { headers: { "x-telegram-init-data": initData }, cache: "no-store" });
     const result = await response.json().catch(() => null) as { sessions?: TelegramAttendanceSessionSummary[]; error?: string } | null;
@@ -68,13 +73,13 @@ export default function TelegramAttendancePage() {
     if (!data) return;
     if (Object.keys(marks).length !== data.roster.length) { setError("Mark every client before submitting."); return; }
     setSaving(true); setError(""); setNotice("");
-    const response = await fetch("/api/telegram/attendance", { method: "POST", headers: { "content-type": "application/json", "x-telegram-init-data": window.Telegram?.WebApp?.initData || "" }, body: JSON.stringify({ sessionId: data.id, marks: Object.entries(marks).map(([participantId, status]) => ({ participantId, status })) }) });
+    const response = await fetch("/api/telegram/attendance", { method: "POST", headers: { "content-type": "application/json", "x-telegram-init-data": telegramInitData() }, body: JSON.stringify({ sessionId: data.id, marks: Object.entries(marks).map(([participantId, status]) => ({ participantId, status })) }) });
     const result = await response.json().catch(() => null) as { error?: string; marked?: number } | null; setSaving(false);
     if (!response.ok) { setError(result?.error || "Could not save attendance."); return; }
     setNotice(`Attendance submitted for ${result?.marked || data.roster.length} clients.`);
   }
 
-  return <main className="telegram-attendance-page"><Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" /><div className="telegram-attendance-card">
+  return <main className="telegram-attendance-page"><div className="telegram-attendance-card">
     <div className="telegram-brand"><span className="brand-mark">S</span><span>stride<span>camp</span></span></div>
     {loading ? <div className="telegram-state"><LoaderCircle className="telegram-spin" size={22} />Loading session…</div> : error && !data ? <div className="telegram-state telegram-error">{error}</div> : data ? <>
       <div className="telegram-session-heading"><p className="eyebrow">ATTENDANCE CHECK-IN</p><h1>{data.camp.name}</h1><h2>{data.title}</h2><p>{dateTime(data.starts_at)}{data.location ? ` · ${data.location}` : ""}</p></div>
