@@ -4,8 +4,13 @@ import { serviceClient } from "@/lib/telegram-attendance";
 export const dynamic = "force-dynamic";
 function displayDate(value: string) { return new Date(value).toLocaleString("en-MV", { timeZone: "Indian/Maldives", weekday: "short", day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }); }
 function miniAppUrl() {
-  const username = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "").trim(); const shortName = process.env.TELEGRAM_MINI_APP_SHORT_NAME?.trim() || "attendance";
-  return username ? `https://t.me/${username}/${shortName}` : "";
+  const username = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "").trim();
+  const shortName = process.env.TELEGRAM_MINI_APP_SHORT_NAME?.trim();
+  if (!username) return "";
+
+  // A named Mini App uses /<short-name>. If no short name is configured,
+  // use the bot's Main Mini App, which Telegram opens with startapp data.
+  return shortName ? `https://t.me/${username}/${shortName}` : `https://t.me/${username}?startapp`;
 }
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET; const authorization = request.headers.get("authorization");
