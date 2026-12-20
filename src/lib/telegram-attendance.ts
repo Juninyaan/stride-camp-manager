@@ -64,9 +64,10 @@ export async function loadTelegramAttendanceSession(client: SupabaseClient, sess
 
 export async function loadTelegramAttendanceSessionSummaries(client: SupabaseClient): Promise<TelegramAttendanceSessionSummary[]> {
   const now = new Date();
-  const from = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-  const to = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
-  const sessionsResult = await client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").eq("status", "scheduled").gte("starts_at", from).lte("starts_at", to).order("starts_at", { ascending: true });
+  const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Indian/Maldives", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const from = new Date(`${dayKey}T00:00:00+05:00`).toISOString();
+  const to = new Date(new Date(`${dayKey}T00:00:00+05:00`).getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const sessionsResult = await client.from("sessions").select("id, camp_id, title, starts_at, ends_at, location, status").in("status", ["scheduled", "completed"]).gte("starts_at", from).lt("starts_at", to).order("starts_at", { ascending: true });
   if (sessionsResult.error) throw sessionsResult.error;
   const sessions = sessionsResult.data ?? [];
   if (!sessions.length) return [];
