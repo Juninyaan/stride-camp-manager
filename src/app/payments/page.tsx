@@ -118,7 +118,11 @@ export default function PaymentsPage() {
   });
 
   return (
-    <AppShell active="payments" breadcrumb="Payments" campCount={data.camps.length} athleteCount={data.participants.length} paymentCount={due.length}>
+    <AppShell active="clients" breadcrumb="Clients / Payments" campCount={data.camps.length} athleteCount={data.participants.length} paymentCount={due.length} tabs={[
+      { label: "Client directory", href: "/participants" },
+      { label: "Payments", href: "/payments", active: true },
+      { label: "Camp registrations", href: "/camps" },
+    ]}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"

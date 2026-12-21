@@ -903,6 +903,14 @@ function AthleteRecords() {
       breadcrumb="Clients"
       campCount={camps.filter((camp) => !camp.archivedAt).length}
       athleteCount={participants.filter((item) => !item.archivedAt).length}
+      tabs={[
+        { label: "General information", href: selected ? `/participants?id=${selected.id}` : "/participants", active: true },
+        { label: "Roster & camps", href: selected ? `/participants/roster?id=${selected.id}` : "/participants/roster" },
+        { label: "Payments", href: "/payments" },
+        { label: "Attendance", href: selected ? `/participants/attendance?id=${selected.id}` : "/participants/attendance" },
+        { label: "Measurements", href: selected ? `/participants/measurements?id=${selected.id}` : "/participants/measurements" },
+        { label: "Medical & consent", href: selected ? `/participants/medical?id=${selected.id}` : "/participants/medical" },
+      ]}
     >
       <div className="dashboard-content">
         <ModuleHeading

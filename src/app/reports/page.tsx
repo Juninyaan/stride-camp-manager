@@ -131,7 +131,11 @@ export default function ReportsPage() {
   });
 
   return (
-    <AppShell active="reports" breadcrumb="Reports" campCount={data.camps.filter((camp) => !camp.archivedAt).length} athleteCount={nonArchivedParticipantIds.size}>
+    <AppShell active="clients" breadcrumb="Clients / Progress reports" campCount={data.camps.filter((camp) => !camp.archivedAt).length} athleteCount={nonArchivedParticipantIds.size} tabs={[
+      { label: "Client directory", href: "/participants" },
+      { label: "Progress reports", href: "/reports", active: true },
+      { label: "Measurements", href: "/participants#vitals" },
+    ]}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"

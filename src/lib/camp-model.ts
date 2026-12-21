@@ -84,7 +84,7 @@ export type CampTransfer = {
   resultMessage: string;
   createdAt: string;
 };
-export type SessionStatus = "scheduled" | "cancelled" | "completed";
+export type SessionStatus = "scheduled" | "cancelled" | "completed" | "rescheduled";
 export type CampSession = {
   id: string;
   campId: string;
@@ -437,7 +437,7 @@ export async function loadCampData(client: SupabaseClient): Promise<CampData> {
         id: row.id, campId: row.camp_id, title: row.title, date: localDate(start),
         startTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
         endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
-        status: row.status === "cancelled" ? "cancelled" : row.status === "completed" ? "completed" : "scheduled",
+        status: row.status === "cancelled" ? "cancelled" : row.status === "completed" ? "completed" : row.status === "rescheduled" ? "rescheduled" : "scheduled",
         cancelReason: row.cancel_reason ?? "",
       };
     }),

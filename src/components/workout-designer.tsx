@@ -125,7 +125,11 @@ export default function WorkoutDesigner() {
   function choosePreset(seconds: number) { setStandaloneMode("countdown"); setStandaloneSeconds(seconds); setStandaloneState("idle"); }
   function resetStandalone() { setStandaloneState("idle"); setStandaloneSeconds(standaloneMode === "countdown" ? 30 : 0); }
 
-  return <AppShell active="workouts" breadcrumb="Workouts" campCount={campCount} athleteCount={athleteCount}>
+  return <AppShell active="workouts" breadcrumb="Workouts" campCount={campCount} athleteCount={athleteCount} tabs={[
+    { label: "Workout manager", href: "/workouts", active: true },
+    { label: "Camp sessions", href: "/schedule/monthly" },
+    { label: "Trainer assignments", href: "/trainers" },
+  ]}>
     <div className="dashboard-content workout-page" style={{ "--workout-accent": workout.accentColor } as CSSProperties & { "--workout-accent": string }}>
       <ModuleHeading eyebrow="TRAINING TOOLKIT" title="Workout manager" description="Build, save, assign, and play complete training sessions." actions={<><label className="workout-color-picker">Color<input aria-label="Workout color" type="color" value={workout.accentColor} onChange={(event) => setWorkout({ ...workout, accentColor: event.target.value })} /></label><button className="secondary-button" onClick={createWorkout} type="button"><Plus size={15} />New workout</button><button className="primary-button" onClick={saveWorkout} type="button"><Save size={15} />Save workout</button></>} />
       {notice && <p className="camp-alert camp-alert-info" role="status">{notice}</p>}

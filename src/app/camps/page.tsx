@@ -365,8 +365,12 @@ function CampRoster() {
   }
 
   return (
-    <AppShell active="camps" breadcrumb="Camps" campCount={camps.filter((camp) => !camp.archivedAt).length} athleteCount={participants.filter((person) => !person.archivedAt).length}>
-      <div className="dashboard-content">
+    <AppShell active="camps" breadcrumb={selected ? `Camps / ${selected.name}` : "Camps"} campCount={camps.filter((camp) => !camp.archivedAt).length} athleteCount={participants.filter((person) => !person.archivedAt).length} tabs={[
+      { label: "Overview", href: selected ? `/camps?id=${selected.id}` : "/camps", active: true },
+      { label: "Sessions & calendar", href: "/camps/sessions" },
+      { label: "Attendance", href: "/camps/attendance?camp=all" },
+    ]}>
+      <div className="dashboard-content camp-overview-page">
         <ModuleHeading
           eyebrow="PROGRAMS"
           title="Camps"
@@ -424,6 +428,15 @@ function CampRoster() {
                   </div>
                 </section>
 
+                <section className="panel camp-overview-actions" aria-label="Camp navigation shortcuts">
+                  <div className="panel-heading"><div><p className="eyebrow">QUICK NAVIGATION</p><h2>Manage this camp</h2><p>Open the dedicated workspace when you need the full schedule, attendance tools, or client records.</p></div></div>
+                  <div className="camp-overview-action-grid">
+                    <Link className="camp-overview-action-card" href={`/camps/sessions?camp=${selected.id}`}><CalendarDays size={18} /><span><strong>Sessions & calendar</strong><small>Plan sessions, assign trainers, and manage the schedule.</small></span><span className="camp-overview-action-link">Open</span></Link>
+                    <Link className="camp-overview-action-card" href={`/camps/attendance?camp=all`}><Activity size={18} /><span><strong>Attendance</strong><small>Mark attendance and review the current camp activity.</small></span><span className="camp-overview-action-link">Open</span></Link>
+                    <Link className="camp-overview-action-card" href={`/participants?camp=${selected.id}`}><Users size={18} /><span><strong>Camp clients</strong><small>View registrations, payments, and client records.</small></span><span className="camp-overview-action-link">Open</span></Link>
+                  </div>
+                </section>
+
                 <section className="panel detail-panel">
                   <div className="camp-form">
                     <label>Next monthly camp
@@ -463,7 +476,7 @@ function CampRoster() {
                 <section className="panel detail-panel" id="sessions">
                   <div className="panel-heading">
                     <div><h2>Sessions</h2><p>{campSessions.length} session{campSessions.length === 1 ? "" : "s"} · Add sessions, assign trainers, mark attendance, and manage history in the shared calendar.</p></div>
-                    <Link className="primary-button small-button" href={`/schedule/monthly?camp=${selected.id}`}><CalendarDays size={14} />Open calendar</Link>
+                    <Link className="primary-button small-button" href={`/camps/sessions?camp=${selected.id}`}><CalendarDays size={14} />Open sessions</Link>
                   </div>
                   {nextSession ? (
                     <div className="next-callout">
@@ -473,7 +486,7 @@ function CampRoster() {
                   ) : <div className="empty-state">No upcoming sessions. Add one from the shared calendar.</div>}
                 </section>
 
-                <section className="panel detail-panel">
+                <section className="panel detail-panel" id="roster">
                   <div className="panel-heading">
                     <div><h2>Athletes in this camp</h2><p>{campRegs.length} assigned · View the roster or open it to select clients for a camp move.</p></div>
                     <div className="panel-actions">

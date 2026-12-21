@@ -459,23 +459,12 @@ function HomeWorkspace() {
           return;
         }
       }
-      const { error } = await liveClient.from("sessions").update({ status: "completed" }).eq("id", sessionId);
-      if (error) {
-        setAttendance((current) => [
-          ...current.filter((item) => item.sessionId !== sessionId),
-          ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
-        ]);
-        setFormError(`Attendance was saved, but the session could not be marked completed: ${error.message}`);
-        setSaving(false);
-        return;
-      }
     }
 
     setAttendance((current) => [
       ...current.filter((item) => item.sessionId !== sessionId),
       ...entries.map(([participantId, status]) => ({ sessionId, participantId, status })),
     ]);
-    setSessions((current) => current.map((item) => item.id === sessionId ? { ...item, status: "completed" } : item));
     void notifyTelegram(session, "attendance_saved", {
       sessionTitle: attendanceSession.title,
       sessionDate: attendanceSession.date,

@@ -1,0 +1,14 @@
+"use client";
+
+import Link from "next/link";
+import { CalendarDays, Check, Clock3, Users } from "lucide-react";
+import { CampWorkspace } from "@/components/camp-workspace";
+import { formatDateYear, formatLongDate, formatTime, sortSessions } from "@/lib/camp-model";
+import { useParams } from "next/navigation";
+
+export default function CampSessionDetailPage() {
+  const params = useParams<{ sessionId: string }>();
+  return <CampWorkspace section="sessions" title="Session details" description="Review this session’s plan and open the attendance editor when the class is ready to be marked.">
+    {({ data, camp }) => { const session = sortSessions(data.sessions.filter((item) => item.campId === camp.id)).find((item) => item.id === params.sessionId); if (!session) return <div className="panel empty-state">This session could not be found.</div>; const crew = data.sessionTrainers.filter((item) => item.sessionId === session.id).map((item) => `${data.trainers.find((trainer) => trainer.id === item.trainerId)?.name ?? "Trainer"} · ${item.role}`); const marked = data.attendance.filter((item) => item.sessionId === session.id); return <><section className="panel session-detail-hero"><div><p className="eyebrow">SESSION DETAILS</p><h2>{session.title}</h2><p>{camp.name} · {formatLongDate(session.date)}</p></div><span className={`status-pill status-${session.status}`}><span />{session.status}</span></section><div className="session-detail-grid"><section className="panel"><div className="panel-heading"><div><h2>Session plan</h2><p>Everything the trainer needs before the class starts.</p></div></div><dl className="kv-grid"><div><dt>Date</dt><dd>{formatDateYear(session.date)}</dd></div><div><dt>Time</dt><dd><Clock3 size={14} />{formatTime(session.startTime).time} {formatTime(session.startTime).period} – {formatTime(session.endTime).time} {formatTime(session.endTime).period}</dd></div><div><dt>Trainer crew</dt><dd>{crew.length ? crew.join(" · ") : "No trainers assigned"}</dd></div><div><dt>Attendance</dt><dd>{marked.length} client marks recorded</dd></div></dl></section><section className="panel session-detail-action"><Check size={21} /><h2>Mark attendance</h2><p>Open the attendance workspace to mark each client present, absent, or excused.</p><Link className="primary-button" href={`/schedule/monthly?camp=${camp.id}&attendance=${session.id}`}><Check size={16} />Mark attendance</Link><Link className="secondary-button" href={`/camps/attendance?camp=${camp.id}`}>View camp attendance</Link></section></div><section className="panel"><div className="panel-heading"><div><h2>Session links</h2><p>Keep the calendar and client roster connected to this session.</p></div><Users size={18} /></div><div className="session-detail-links"><Link href={`/camps/sessions?camp=${camp.id}`}><CalendarDays size={15} />Back to calendar</Link><Link href={`/participants?camp=${camp.id}`}>Open client roster</Link></div></section></>; }}
+  </CampWorkspace>;
+}

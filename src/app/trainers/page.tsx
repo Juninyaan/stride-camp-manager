@@ -100,7 +100,12 @@ export default function TrainersPage() {
   }
 
   return (
-    <AppShell active="settings" breadcrumb="Settings / Trainers" campCount={data.camps.length} athleteCount={data.participants.length}>
+    <AppShell active="trainers" breadcrumb="Trainers" campCount={data.camps.length} athleteCount={data.participants.length} tabs={[
+      { label: "Trainer directory", href: "/trainers", active: true },
+      { label: "Schedule & assignments", href: "/schedule/monthly" },
+      { label: "Camps", href: "/camps" },
+      { label: "Attendance follow-up", href: "/followups" },
+    ]}>
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="PEOPLE"

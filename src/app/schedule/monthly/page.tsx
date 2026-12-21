@@ -201,17 +201,6 @@ function MonthlyScheduleContent() {
         ...attendance.filter((record) => record.sessionId !== target.id),
         ...entries.map(([participantId, status]) => ({ sessionId: target.id, participantId, status })),
       ]);
-      if (client) {
-        const { error } = await client.from("sessions").update({ status: "completed" }).eq("id", target.id);
-        if (error) {
-          setAttendanceError(`Attendance was saved, but the session could not be marked completed: ${error.message}`);
-          return;
-        }
-      }
-
-      setSessionsOverride(sortSessions(sessions.map((session) =>
-        session.id === target.id ? { ...session, status: "completed" } : session,
-      )));
       setNotice(`Saved attendance for “${target.title}”.`);
       void notifyTelegram(session, "attendance_saved", {
         sessionTitle: target.title,
@@ -727,12 +716,12 @@ function MonthlyScheduleContent() {
     setActionError("");
     setNotice("");
     try {
-      const rescheduling = session.status === "cancelled";
+        const rescheduling = session.status === "cancelled";
       if (client) {
         const { error } = await client.from("sessions").update({
           starts_at: toIso(date, session.startTime),
           ends_at: toIso(date, session.endTime),
-          ...(rescheduling ? { status: "scheduled", cancel_reason: null } : {}),
+          ...(rescheduling ? { status: "rescheduled", cancel_reason: null } : {}),
         }).eq("id", session.id);
         if (error) {
           setActionError(`Could not move session: ${error.message}`);
@@ -740,7 +729,7 @@ function MonthlyScheduleContent() {
         }
       }
       setSessionsOverride(sortSessions(sessions.map((item) => item.id === session.id
-        ? { ...item, date, ...(rescheduling ? { status: "scheduled" as const, cancelReason: "" } : {}) }
+        ? { ...item, date, ...(rescheduling ? { status: "rescheduled" as const, cancelReason: "" } : {}) }
         : item)));
       setNotice(`Moved “${session.title}” to ${formatLongDate(date)}.`);
     } catch (problem) {
@@ -847,7 +836,12 @@ function MonthlyScheduleContent() {
   );
 
   return (
-    <AppShell active="calendar" breadcrumb="Calendar" campCount={data.camps.length} athleteCount={data.participants.length}>
+    <AppShell active="camps" breadcrumb="Camps / Calendar" campCount={data.camps.length} athleteCount={data.participants.length} tabs={[
+      { label: "Camp overview", href: "/camps" },
+      { label: "Sessions & calendar", href: "/schedule/monthly", active: true },
+      { label: "Attendance follow-up", href: "/followups" },
+      { label: "Payments", href: "/payments" },
+    ]}>
       <div className="dashboard-content module-page monthly-schedule-page">
         <ModuleHeading
           eyebrow="PROGRAMS"

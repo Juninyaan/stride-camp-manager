@@ -1,0 +1,52 @@
+"use client";
+
+import { Activity, Check, CircleAlert, UserRound } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CampWorkspace } from "@/components/camp-workspace";
+import { formatDateYear, fullName, localDate, sortSessions } from "@/lib/camp-model";
+
+export default function CampAttendancePage() {
+  const router = useRouter();
+  const [showAttendanceReport, setShowAttendanceReport] = useState(false);
+  return <CampWorkspace section="attendance" title="Attendance" description="Start with today’s session. Use the view filters when you need historical, marked, or unmarked attendance.">
+    {({ data, camp }) => {
+      const query = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+      const view = query.get("view") ?? "all";
+      const month = query.get("month") ?? localDate().slice(0, 7);
+      const detail = query.get("detail") === "clients";
+      const allCampsSelected = !query.get("camp") || query.get("camp") === "all";
+      const selectedCampIds = new Set(allCampsSelected ? data.camps.filter((item) => !item.archivedAt).map((item) => item.id) : [camp.id]);
+      const sessions = sortSessions(data.sessions.filter((item) => selectedCampIds.has(item.campId)));
+      const participants = data.participants.filter((person) => data.registrations.some((registration) => selectedCampIds.has(registration.campId) && registration.participantId === person.id && registration.status !== "withdrawn"));
+      const sessionIds = new Set(sessions.map((session) => session.id));
+      const records = data.attendance.filter((record) => sessionIds.has(record.sessionId));
+      const present = records.filter((record) => record.status === "present").length;
+      const absent = records.filter((record) => record.status === "absent").length;
+      const rate = records.length ? Math.round((present / records.length) * 100) : null;
+      const countFor = (sessionId: string, status: string) => records.filter((record) => record.sessionId === sessionId && record.status === status).length;
+      const filteredSessions = sessions.filter((session) => { if (view === "today") return session.date === localDate(); if (view === "month") return session.date.startsWith(month); if (view === "marked") return records.some((record) => record.sessionId === session.id); if (view === "unmarked") return !records.some((record) => record.sessionId === session.id); return true; });
+      const reportSessions = sessions.filter((session) => session.date.startsWith(month));
+      const reportSessionIds = new Set(reportSessions.map((session) => session.id));
+      const reportRows = participants.map((person) => {
+        const personRecords = records.filter((record) => record.participantId === person.id && reportSessionIds.has(record.sessionId));
+        return {
+          person,
+          present: personRecords.filter((record) => record.status === "present").length,
+          absent: personRecords.filter((record) => record.status === "absent").length,
+          excused: personRecords.filter((record) => record.status === "excused").length,
+          marked: personRecords.length,
+        };
+      }).sort((a, b) => b.present - a.present || fullName(a.person).localeCompare(fullName(b.person)));
+      const href = (nextView: string) => `/camps/attendance?camp=${allCampsSelected ? "all" : camp.id}&view=${nextView}`;
+      return <>
+        <section className="stats-grid module-stats" aria-label="Camp attendance summary"><article className="stat-card"><div className="stat-top"><span>Attendance rate</span><span className="stat-icon stat-icon-mint"><Activity size={17} /></span></div><div className="stat-value">{rate === null ? "—" : `${rate}%`}</div><p className="stat-foot">Across recorded camp marks</p></article><article className="stat-card"><div className="stat-top"><span>Present</span><span className="stat-icon stat-icon-mint"><Check size={17} /></span></div><div className="stat-value">{present}</div><p className="stat-foot">Positive attendance marks</p></article><article className="stat-card"><div className="stat-top"><span>Absent</span><span className="stat-icon stat-icon-peach"><CircleAlert size={17} /></span></div><div className="stat-value">{absent}</div><p className="stat-foot">Ready for follow-up</p></article><article className="stat-card"><div className="stat-top"><span>Clients in camp</span><span className="stat-icon stat-icon-lavender"><UserRound size={17} /></span></div><div className="stat-value">{participants.length}</div><p className="stat-foot">Active camp roster</p></article></section>
+        <section className="panel attendance-focus-panel"><div className="panel-heading"><div><p className="eyebrow">ATTENDANCE WORK QUEUE</p><h2>{view === "today" ? "Today’s sessions" : view === "month" ? "Monthly sessions" : `${view[0].toUpperCase()}${view.slice(1)} sessions`}</h2><p>{filteredSessions.length ? `${filteredSessions.length} session${filteredSessions.length === 1 ? "" : "s"} in this view.` : "Nothing matches this view."}</p></div></div><div className="attendance-filter-bar"><Link className={`filter-chip ${view === "today" ? "filter-chip-active" : ""}`} href={href("today")}>Today</Link><Link className={`filter-chip ${view === "month" ? "filter-chip-active" : ""}`} href={href("month")}>This month</Link><Link className={`filter-chip ${view === "all" ? "filter-chip-active" : ""}`} href={href("all")}>All sessions</Link><Link className={`filter-chip ${view === "marked" ? "filter-chip-active" : ""}`} href={href("marked")}>Marked</Link><Link className={`filter-chip ${view === "unmarked" ? "filter-chip-active" : ""}`} href={href("unmarked")}>Unmarked</Link><Link className={`filter-chip ${detail ? "filter-chip-active" : ""}`} href={detail ? href(view) : `/camps/attendance?camp=${camp.id}&view=${view}&detail=clients`}>Client view</Link></div>{view === "month" && <label className="attendance-month-picker">Month<input type="month" value={month} onChange={(event) => { router.push(`/camps/attendance?camp=${camp.id}&view=month&month=${event.target.value}`); }} /></label>}{filteredSessions.length === 0 ? <div className="empty-state attendance-empty-state">No sessions are scheduled for today. Choose <strong>All sessions</strong> or <strong>This month</strong> to see more.</div> : <div className="attendance-session-cards">{filteredSessions.map((session) => { const marks = records.filter((record) => record.sessionId === session.id); const expected = participants.length; return <article className="attendance-session-card" key={session.id}><div><span className="attendance-session-date">{formatDateYear(session.date)}</span><h3>{session.title}</h3><p>{marks.length}/{expected} clients marked · {countFor(session.id, "absent")} absent</p></div><div className="attendance-session-actions"><span className={`status-pill status-${session.status}`}><span />{session.status}</span><Link className="primary-button small-button" href={`/camps/sessions/${session.id}?camp=${camp.id}`}>{marks.length ? "Update attendance" : "Mark attendance"}</Link></div></article>; })}</div>}</section>
+        {detail && <section className="panel camp-detail-list-panel"><div className="panel-heading"><div><p className="eyebrow">CLIENT VIEW</p><h2>Attendance by client</h2><p>Open this only when you need the client-level picture.</p></div></div><div className="camp-attendance-client-grid">{participants.map((person) => { const marks = records.filter((record) => record.participantId === person.id); const presentCount = marks.filter((record) => record.status === "present").length; const absentCount = marks.filter((record) => record.status === "absent").length; return <article className="camp-attendance-client-card" key={person.id}><strong>{fullName(person)}</strong><span>{presentCount} present · {absentCount} absent · {marks.filter((record) => record.status === "excused").length} excused</span><small>{marks.length ? `${Math.round((presentCount / marks.length) * 100)}% attendance` : "No marks yet"}</small></article>; })}</div></section>}
+        <section className="panel attendance-report-toggle"><div className="panel-heading"><div><p className="eyebrow">ATTENDANCE SUMMARY & REPORT</p><h2>Attendance report</h2><p>Open the client-by-session summary when you need the detailed attendance picture for {month}.</p></div><button className="secondary-button" type="button" onClick={() => setShowAttendanceReport((current) => !current)}>{showAttendanceReport ? "Hide report" : "View report"}</button></div></section>
+        {showAttendanceReport && <section className="panel attendance-report-panel"><div className="panel-heading"><div><p className="eyebrow">CLIENT ATTENDANCE</p><h2>{formatDateYear(`${month}-01`)} report</h2><p>Green marks are present, orange marks are absent, and grey marks mean no attendance was recorded for that session.</p></div></div><div className="attendance-report-summary"><article><span>Sessions in month</span><strong>{reportSessions.length}</strong></article><article><span>Clients tracked</span><strong>{reportRows.length}</strong></article><article><span>Present marks</span><strong>{reportRows.reduce((sum, row) => sum + row.present, 0)}</strong></article><article><span>Absent marks</span><strong>{reportRows.reduce((sum, row) => sum + row.absent, 0)}</strong></article></div>{reportSessions.length === 0 ? <div className="empty-state">No sessions are scheduled in {month}.</div> : <div className="attendance-report-table-wrap"><table className="attendance-report-table"><thead><tr><th>Client</th>{reportSessions.map((session) => <th key={session.id}>{formatDateYear(session.date)}<small>{session.title}</small></th>)}<th>Present</th><th>Absent</th><th>Marked</th></tr></thead><tbody>{reportRows.map(({ person, present: presentCount, absent: absentCount, marked }) => <tr key={person.id}><th>{fullName(person)}</th>{reportSessions.map((session) => { const mark = records.find((record) => record.sessionId === session.id && record.participantId === person.id); return <td key={session.id}><span className={`attendance-report-mark attendance-report-${mark?.status ?? "unmarked"}`}>{mark?.status === "present" ? "P" : mark?.status === "absent" ? "A" : mark?.status === "excused" ? "E" : "—"}</span></td>; })}<td>{presentCount}</td><td>{absentCount}</td><td>{marked}</td></tr>)}</tbody></table></div>}</section>}
+      </>;
+    }}
+  </CampWorkspace>;
+}

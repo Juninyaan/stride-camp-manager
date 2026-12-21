@@ -2,21 +2,22 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, CalendarDays, CheckSquare, Clock3, CreditCard, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Activity, CalendarDays, CheckSquare, Clock3, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals" | "staff";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals" | "staff" | "trainers" | "followups";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
   approvalCount?: number;
   paymentCount?: number;
   search?: { value: string; onChange: (value: string) => void; label: string };
+  tabs?: Array<{ label: string; href: string; active?: boolean }>;
   children: ReactNode;
 };
 
-export function AppShell({ active, breadcrumb, campCount, athleteCount, approvalCount, paymentCount, search, children }: Props) {
+export function AppShell({ active, breadcrumb, campCount, athleteCount, approvalCount, paymentCount, search, tabs, children }: Props) {
   const { client, session, staffAccessStatus } = useSupabase();
   const [navOpen, setNavOpen] = useState(false);
   const email = session?.user.email ?? "";
@@ -39,26 +40,20 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
 
         <nav aria-label="Main navigation" className="main-nav">
           <div className="nav-section">
-            <p className="nav-label">WORKSPACE</p>
+            <p className="nav-label">OVERVIEW</p>
             <Link aria-current={active === "dashboard" ? "page" : undefined} className={`nav-link ${active === "dashboard" ? "nav-link-active" : ""}`} href="/" onClick={closeNav}><Activity size={18} />Dashboard</Link>
+          </div>
+          <div className="nav-section">
+            <p className="nav-label">GLOBAL AREAS</p>
             <Link aria-current={active === "camps" ? "page" : undefined} className={`nav-link ${active === "camps" ? "nav-link-active" : ""}`} href="/camps" onClick={closeNav}><CalendarDays size={18} />Camps<span className="nav-count">{campCount}</span></Link>
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
-            {staffAccessStatus === "super_admin" && <Link aria-current={active === "staff" ? "page" : undefined} className={`nav-link ${active === "staff" ? "nav-link-active" : ""}`} href="/staff" onClick={closeNav}><UserCog size={18} />Staff</Link>}
-          </div>
-          <div className="nav-section">
-            <p className="nav-label">OPERATIONS</p>
-            <Link aria-current={active === "calendar" ? "page" : undefined} className={`nav-link ${active === "calendar" ? "nav-link-active" : ""}`} href="/schedule/monthly" onClick={closeNav}><Clock3 size={18} />Calendar</Link>
-            <Link aria-current={active === "payments" ? "page" : undefined} className={`nav-link ${active === "payments" ? "nav-link-active" : ""}`} href="/payments" onClick={closeNav}><CreditCard size={18} />Payments{paymentCount ? <span className="nav-count nav-count-attention">{paymentCount}</span> : null}</Link>
-            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><CheckSquare size={18} />Reviews{approvalCount ? <span className="nav-count nav-count-attention">{approvalCount}</span> : null}</Link>}
-          </div>
-          <div className="nav-section">
-            <p className="nav-label">INSIGHTS & TOOLS</p>
-            <Link aria-current={active === "reports" ? "page" : undefined} className={`nav-link ${active === "reports" ? "nav-link-active" : ""}`} href="/reports" onClick={closeNav}><BarChart3 size={18} />Reports</Link>
+            <Link aria-current={active === "trainers" ? "page" : undefined} className={`nav-link ${active === "trainers" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><UserCog size={18} />Trainers</Link>
             <Link aria-current={active === "workouts" ? "page" : undefined} className={`nav-link ${active === "workouts" ? "nav-link-active" : ""}`} href="/workouts" onClick={closeNav}><Dumbbell size={18} />Workouts</Link>
           </div>
           <div className="nav-section">
             <p className="nav-label">ADMINISTRATION</p>
-            <Link aria-current={active === "settings" ? "page" : undefined} className={`nav-link ${active === "settings" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><Settings size={18} />Trainers</Link>
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "approvals" ? "page" : undefined} className={`nav-link ${active === "approvals" ? "nav-link-active" : ""}`} href="/portal/approvals" onClick={closeNav}><CheckSquare size={18} />Reviews{approvalCount ? <span className="nav-count nav-count-attention">{approvalCount}</span> : null}</Link>}
+            {staffAccessStatus === "super_admin" && <Link aria-current={active === "staff" ? "page" : undefined} className={`nav-link ${active === "staff" ? "nav-link-active" : ""}`} href="/staff" onClick={closeNav}><Settings size={18} />Staff & access</Link>}
             {staffAccessStatus === "super_admin" && <div className="nav-admin-note"><ShieldCheck size={14} /><span>Super admin controls enabled</span></div>}
           </div>
         </nav>
@@ -67,14 +62,14 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
           <div className="help-card">
             <div className="help-icon"><Activity size={16} /></div>
             <strong>Keep your camps moving</strong>
-            <p>Record payments to confirm places, then take attendance as athletes arrive.</p>
-            <Link href="/schedule/monthly" onClick={closeNav}>View calendar <ArrowRight size={14} /></Link>
+            <p>Open a global area, then use its tabs to move through the related work.</p>
           </div>
           {client ? (
-            <button className="profile-button" onClick={() => client.auth.signOut()} type="button">
+            <div className="profile-button">
               <span className="profile-avatar">{initials}</span>
-              <span className="profile-copy"><strong>{email}</strong><span>Click to sign out</span></span>
-            </button>
+              <span className="profile-copy"><strong>{email}</strong><span>Signed in</span></span>
+              <button className="sign-out-button" onClick={() => void client.auth.signOut()} type="button">Sign out</button>
+            </div>
           ) : (
             <div className="profile-button">
               <span className="profile-avatar">JD</span>
@@ -105,6 +100,11 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
             <span className="topbar-avatar" aria-label={client ? email : "Jordan Davis"}>{initials}</span>
           </div>
         </header>
+        {tabs?.length ? (
+          <nav className="context-tabs" aria-label="Section navigation">
+            {tabs.map((tab) => <Link className={`context-tab ${tab.active ? "context-tab-active" : ""}`} href={tab.href} key={tab.href} aria-current={tab.active ? "page" : undefined}>{tab.label}</Link>)}
+          </nav>
+        ) : null}
         {children}
       </main>
     </div>
