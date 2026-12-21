@@ -15,7 +15,9 @@ import {
   Check,
   CreditCard,
   Clock3,
+  Dumbbell,
   Plus,
+  ShieldCheck,
   UserRound,
   UserPlus,
   Users,
@@ -65,6 +67,27 @@ const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
   { value: "absent", label: "Absent" },
   { value: "excused", label: "Excused" },
 ];
+
+function PublicLandingPage() {
+  return <main className="public-site">
+    <header className="public-header">
+      <Link className="public-brand" href="/" aria-label="Stride Camp home"><span className="brand-mark"><Activity size={19} /></span><span>stride<span>camp</span></span></Link>
+      <nav className="public-nav" aria-label="Public navigation"><a href="#program">What we offer</a><a href="#process">How it works</a><a href="#safety">Safety first</a></nav>
+      <div className="public-header-actions"><Link className="public-signin" href="/portal">Client sign in</Link><Link className="public-button public-button-dark" href="/staff">Staff sign in</Link></div>
+    </header>
+    <section className="public-hero" aria-labelledby="public-hero-title">
+      <div className="public-hero-copy"><p className="public-eyebrow"><span className="public-eyebrow-dot" />STRIDE ATHLETICS</p><h1 id="public-hero-title">Stronger starts with <span>showing up.</span></h1><p className="public-hero-lede">Train outdoors. Build momentum. Create the body, energy, and habits that make your next level feel possible.</p><div className="public-hero-actions"><Link className="public-button public-button-gold" href="/portal">Start your transformation</Link><a className="public-button public-button-quiet" href="#program">See the Stride method</a></div><p className="public-hero-note">Your goal is personal. Your progress is built together.</p></div>
+      <div className="public-hero-visual" role="img" aria-label="Stride athletes training outdoors at sunrise"><div className="public-hero-photo" /><div className="public-hero-photo-shade" /><div className="public-hero-photo-badge"><span>01</span><div><strong>SHOW UP</strong><small>then keep going</small></div></div><div className="public-float-card public-float-top"><span className="public-float-icon"><Check size={14} /></span><span><strong>Momentum built</strong><small>One session at a time</small></span></div><div className="public-float-card public-float-bottom"><span className="public-float-icon public-float-icon-gold"><Dumbbell size={14} /></span><span><strong>Train with purpose</strong><small>Feel the difference</small></span></div></div>
+    </section>
+    <section className="public-trust-strip" aria-label="Stride principles"><span>Structured camps</span><span>Human coaching</span><span>Progress you can see</span><span>Safety-led participation</span></section>
+    <section className="public-transformation" aria-labelledby="transformation-title"><div className="public-transformation-stamp"><span>THE</span><strong>STRIDE</strong><span>METHOD</span></div><div><p className="public-eyebrow">BUILT FOR REAL CHANGE</p><h2 id="transformation-title">A stronger body is built <span>one choice at a time.</span></h2><p>Weight loss, better fitness, and a body you feel proud of do not come from a perfect week. They come from a plan you can return to, coaching that keeps you accountable, and a community that notices when you show up.</p></div><div className="public-transformation-rhythm"><span><b>MOVE</b><small>Train with intent</small></span><span><b>FUEL</b><small>Support your goal</small></span><span><b>REPEAT</b><small>Let progress compound</small></span></div></section>
+    <section className="public-section public-offer" id="program"><div className="public-section-heading"><p className="public-eyebrow">THE STRIDE METHOD</p><h2>Everything you need to make progress feel <span>possible.</span></h2><p>From the first registration to the final session, Stride keeps the experience clear for clients and manageable for the team behind every camp.</p></div><div className="public-offer-grid"><article className="public-offer-card public-offer-card-featured"><span className="public-card-number">01</span><CalendarDays size={23} /><h3>Focused camp programs</h3><p>Turn a goal into a schedule with organized camps, sessions, locations, and capacity all in one place.</p><Link href="/portal">Find your next camp</Link></article><article className="public-offer-card"><span className="public-card-number">02</span><Users size={23} /><h3>Accountability that travels</h3><p>Clients know what is next. Staff know who is showing up. Everyone works from the same clear record.</p></article><article className="public-offer-card"><span className="public-card-number">03</span><CreditCard size={23} /><h3>Less admin, more coaching</h3><p>Keep registrations, payments, attendance, and progress connected so the team can focus on the people.</p></article></div></section>
+    <section className="public-section public-process" id="process"><div className="public-process-intro"><p className="public-eyebrow">A SIMPLE START</p><h2>One place from “I’m interested” to “I’m in.”</h2><p>Stride gives each person the right next step without making them learn the whole system first.</p></div><div className="public-steps"><article><span>01</span><div><h3>Choose your path</h3><p>Join as a client or apply to support Stride as staff.</p></div></article><article><span>02</span><div><h3>Complete your profile</h3><p>Share the details needed to plan a safe, useful camp experience.</p></div></article><article><span>03</span><div><h3>Get approved</h3><p>Stride reviews your application and opens the correct portal for you.</p></div></article></div></section>
+    <section className="public-section public-role-section"><div className="public-role-card public-role-client"><div><p className="public-eyebrow">FOR CLIENTS</p><h2>Your camp, your progress, your portal.</h2><p>View your schedule, keep your medical information current, check your attendance, and stay connected to your Stride journey.</p></div><Link className="public-button public-button-gold" href="/portal">Join as a client</Link></div><div className="public-role-card public-role-staff"><div><p className="public-eyebrow">FOR STAFF</p><h2>Run the camp behind the scenes.</h2><p>Manage camps, clients, sessions, payments, attendance, and reviews from one focused workspace.</p></div><Link className="public-button public-button-light" href="/staff">Apply for staff access</Link></div></section>
+    <section className="public-safety" id="safety"><div className="public-safety-icon"><ShieldCheck size={25} /></div><div><p className="public-eyebrow">SAFETY FIRST</p><h2>Good training starts with good information.</h2><p>Stride gives clients a clear medical-intake process and gives authorized staff the context they need to prepare responsibly. Access stays role-based and personal.</p></div><Link className="public-text-link public-text-link-light" href="/portal">See the client portal</Link></section>
+    <footer className="public-footer"><Link className="public-brand" href="/"><span className="brand-mark"><Activity size={17} /></span><span>stride<span>camp</span></span></Link><span>Structured training. Stronger habits.</span><div><Link href="/portal">Client sign in</Link><Link href="/staff">Staff sign in</Link></div></footer>
+  </main>;
+}
 
 function HomeWorkspace() {
   const { client, session } = useSupabase();
@@ -715,10 +738,20 @@ function HomeWorkspace() {
   );
 }
 
-export default function Home() {
+function HomeWorkspaceRoute() {
   return (
     <Suspense fallback={<main className="main-content"><div className="dashboard-content"><p className="camp-alert camp-alert-info" role="status">Loading your workspace…</p></div></main>}>
       <HomeWorkspace />
     </Suspense>
   );
+}
+
+function HomeRouter() {
+  const { session, portalOnly } = useSupabase();
+  if (!session || portalOnly) return <PublicLandingPage />;
+  return <HomeWorkspaceRoute />;
+}
+
+export default function Home() {
+  return <HomeRouter />;
 }

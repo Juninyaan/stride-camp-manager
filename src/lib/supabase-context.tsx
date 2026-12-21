@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
 import { createBrowserClient } from "@supabase/ssr";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { Activity, ArrowRight, LockKeyhole, Mail } from "lucide-react";
@@ -32,6 +33,7 @@ export function useSupabase() {
 
 function AuthenticationScreen({ client }: { client: SupabaseClient }) {
   const [isSignUp, setIsSignUp] = useState(false);
+  const [accountType, setAccountType] = useState<"client" | "staff">("client");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -46,7 +48,7 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
     const password = String(values.get("password"));
 
     const result = isSignUp
-      ? await client.auth.signUp({ email, password })
+      ? await client.auth.signUp({ email, password, options: { data: { account_type: accountType } } })
       : await client.auth.signInWithPassword({ email, password });
 
     setBusy(false);
@@ -55,7 +57,9 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
       return;
     }
     if (isSignUp && !result.data.session) {
-      setMessage("Registration received. Check your email to confirm it, then wait for the super administrator to approve staff access.");
+      setMessage(accountType === "staff"
+        ? "Registration received. Confirm your email, then wait for the super administrator to approve staff access."
+        : "Registration received. Confirm your email, then complete your client profile for Stride review.");
     }
   }
 
@@ -70,9 +74,10 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
           <span className="auth-lock"><LockKeyhole size={19} /></span>
           <p className="eyebrow">YOUR CAMP WORKSPACE</p>
           <h1 id="auth-title">{isSignUp ? "Create your account" : "Welcome back"}</h1>
-          <p>Sign in to access and manage your camp data.</p>
+          <p>{isSignUp ? "Choose how you will use Stride before creating your account." : "Sign in to access your approved Stride portal."}</p>
         </div>
         <form className="auth-form" onSubmit={submit}>
+          {isSignUp && <fieldset className="auth-role-picker"><legend>Account type</legend><div className="auth-role-options"><label className={accountType === "client" ? "auth-role-selected" : ""}><input checked={accountType === "client"} name="account_type" onChange={() => setAccountType("client")} type="radio" value="client" /><strong>Client</strong><span>Join a camp and manage your own profile.</span></label><label className={accountType === "staff" ? "auth-role-selected" : ""}><input checked={accountType === "staff"} name="account_type" onChange={() => setAccountType("staff")} type="radio" value="staff" /><strong>Staff</strong><span>Apply to help manage Stride camps.</span></label></div></fieldset>}
           <label>Email address<span className="auth-input-wrap"><Mail size={16} /><input autoComplete="email" name="email" placeholder="you@example.com" required type="email" /></span></label>
           <label>Password<span className="auth-input-wrap"><LockKeyhole size={16} /><input autoComplete={isSignUp ? "new-password" : "current-password"} minLength={8} name="password" placeholder="At least 8 characters" required type="password" /></span></label>
           {error && <p className="auth-error" role="alert">{error}</p>}
@@ -80,7 +85,7 @@ function AuthenticationScreen({ client }: { client: SupabaseClient }) {
           <button className="primary-button auth-submit" disabled={busy} type="submit">{busy ? "Please wait…" : isSignUp ? "Create account" : "Sign in"}<ArrowRight size={16} /></button>
         </form>
         <p className="auth-toggle">{isSignUp ? "Already have an account?" : "New to Stride?"}<button onClick={() => { setIsSignUp(!isSignUp); setError(""); setMessage(""); }} type="button">{isSignUp ? "Sign in" : "Create an account"}</button></p>
-        <p className="auth-footnote">Your camp data is private to your account. <a href="/portal">Open client portal</a></p>
+        <p className="auth-footnote">Your Stride data is private to your account. <Link href="/">Back to Stride home</Link></p>
       </section>
     </main>
   );
@@ -101,6 +106,7 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
   const pathname = rawPathname === "/telegram/attendance" ? "/portal" : rawPathname;
   const router = useRouter();
   const isTelegramAttendance = rawPathname === "/telegram/attendance";
+  const isPublicMarketing = pathname === "/" || pathname === "/login" || pathname === "/signup";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -179,6 +185,10 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
 
   if (loading) {
     return <main className="auth-screen"><div className="auth-loading"><Activity size={22} />Loading your workspace…</div></main>;
+  }
+
+  if (isPublicMarketing && !session) {
+    return <SupabaseContext.Provider value={value}>{children}</SupabaseContext.Provider>;
   }
 
   if (session && !portalOnly && ["pending", "rejected"].includes(staffAccessStatus) && pathname !== "/portal" && !isTelegramAttendance) {
