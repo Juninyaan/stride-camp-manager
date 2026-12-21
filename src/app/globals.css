@@ -40,6 +40,7 @@
 .portal-intake-health-review strong { color: var(--text-primary); font-size: 12px; }
 .portal-intake-other { padding-top: 4px; }
 .portal-intake-other small { display: block; margin-top: 10px; color: var(--text-secondary); }
+.portal-intake-consent-copy { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
 @media (max-width: 760px) {
   .client-portal-header-actions { flex-wrap: wrap; justify-content: flex-end; }
   .client-intake-grid, .portal-intake-staff-grid, .portal-intake-staff-contacts { grid-template-columns: 1fr; }
