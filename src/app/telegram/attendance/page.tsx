@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, LoaderCircle, UsersRound } from "lucide-react";
 import type { AttendanceStatus, TelegramAttendanceSession, TelegramAttendanceSessionSummary } from "@/lib/telegram-attendance";
+import { TelegramActionPlan } from "@/components/telegram-action-plan";
 
 declare global { interface Window { Telegram?: { WebApp?: { initData: string; initDataUnsafe?: { start_param?: string }; ready: () => void; expand: () => void } } } }
 
@@ -19,12 +20,14 @@ const telegramInitData = () => {
 };
 
 export default function TelegramAttendancePage() {
+  const [miniView, setMiniView] = useState<"attendance" | "actions">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "actions" ? "actions" : "attendance");
   const [data, setData] = useState<TelegramAttendanceSession | null>(null);
   const [availableSessions, setAvailableSessions] = useState<TelegramAttendanceSessionSummary[]>([]);
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [sessionId, setSessionId] = useState("");
 
-  useEffect(() => { const params = new URLSearchParams(window.location.search); setSessionId(params.get("session") || params.get("startapp") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || ""); }, []);
+  useEffect(() => { const params = new URLSearchParams(window.location.search); const startParam = params.get("startapp") || window.Telegram?.WebApp?.initDataUnsafe?.start_param || ""; setMiniView(params.get("view") === "actions" || startParam === "actions" ? "actions" : "attendance"); setSessionId(params.get("session") || (startParam === "actions" ? "" : startParam)); }, []);
+  useEffect(() => { if (miniView === "actions") setLoading(false); }, [miniView]);
   useEffect(() => {
     if (!loading) return;
     const timeout = window.setTimeout(() => {
@@ -65,7 +68,7 @@ export default function TelegramAttendancePage() {
     if (!response.ok) { setError(result?.error || "Could not load available sessions."); setLoading(false); return; }
     setAvailableSessions(result?.sessions || []); setLoading(false);
   }
-  useEffect(() => { if (sessionId) void load(); else void loadAvailableSessions(); }, [sessionId]);
+  useEffect(() => { if (miniView === "actions") return; if (sessionId) void load(); else void loadAvailableSessions(); }, [miniView, sessionId]);
 
   const counts = useMemo(() => Object.values(marks).reduce((result, status) => ({ ...result, [status]: result[status] + 1 }), { present: 0, absent: 0, excused: 0 }), [marks]);
   function markAll(status: AttendanceStatus) { if (data) setMarks(Object.fromEntries(data.roster.map((person) => [person.id, status]))); }
@@ -79,8 +82,9 @@ export default function TelegramAttendancePage() {
     setNotice(`Attendance submitted for ${result?.marked || data.roster.length} clients.`);
   }
 
+  if (miniView === "actions") return <main className="telegram-attendance-page"><div className="telegram-attendance-card"><div className="telegram-brand"><span className="brand-mark">S</span><span>stride<span>camp</span></span></div><TelegramActionPlan getInitData={telegramInitData} onBack={() => setMiniView("attendance")} /></div></main>;
   return <main className="telegram-attendance-page"><div className="telegram-attendance-card">
-    <div className="telegram-brand"><span className="brand-mark">S</span><span>stride<span>camp</span></span></div>
+    <div className="telegram-brand"><span className="brand-mark">S</span><span>stride<span>camp</span></span><button className="telegram-mini-action-link" onClick={() => setMiniView("actions")} type="button">Action plan</button></div>
     {loading ? <div className="telegram-state"><LoaderCircle className="telegram-spin" size={22} />Loading session…</div> : error && !data ? <div className="telegram-state telegram-error">{error}</div> : data ? <>
       <div className="telegram-session-heading"><p className="eyebrow">ATTENDANCE CHECK-IN</p><h1>{data.camp.name}</h1><h2>{data.title}</h2><p>{dateTime(data.starts_at)}{data.location ? ` · ${data.location}` : ""}</p></div>
       <div className="telegram-summary"><span><UsersRound size={16} />{data.roster.length} clients</span><span><Check size={16} />{counts.present} present</span></div>

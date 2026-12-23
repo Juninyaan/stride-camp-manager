@@ -9,7 +9,11 @@ export type TelegramEvent =
   | "membership_updated"
   | "attendance_saved"
   | "staff_access_reviewed"
-  | "client_access_reviewed";
+  | "client_access_reviewed"
+  | "custom_message"
+  | "action_task_assigned"
+  | "action_task_updated"
+  | "action_task_status_changed";
 
 export async function notifyTelegram(
   session: Session | null,

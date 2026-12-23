@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, CalendarDays, CheckSquare, Clock3, Dumbbell, Menu, Plus, Search, Settings, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Activity, CalendarDays, CheckSquare, ClipboardList, Clock3, Dumbbell, Menu, MessageCircle, Plus, Search, Settings, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { useSupabase } from "@/lib/supabase-context";
 
 type Props = {
-  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals" | "staff" | "trainers" | "followups";
+  active: "dashboard" | "camps" | "clients" | "calendar" | "payments" | "reports" | "workouts" | "settings" | "approvals" | "staff" | "trainers" | "followups" | "communications" | "action-plan";
   breadcrumb: string;
   campCount: number;
   athleteCount: number;
@@ -49,6 +49,12 @@ export function AppShell({ active, breadcrumb, campCount, athleteCount, approval
             <Link aria-current={active === "clients" ? "page" : undefined} className={`nav-link ${active === "clients" ? "nav-link-active" : ""}`} href="/participants" onClick={closeNav}><Users size={18} />Clients<span className="nav-count">{athleteCount}</span></Link>
             <Link aria-current={active === "trainers" ? "page" : undefined} className={`nav-link ${active === "trainers" ? "nav-link-active" : ""}`} href="/trainers" onClick={closeNav}><UserCog size={18} />Trainers</Link>
             <Link aria-current={active === "workouts" ? "page" : undefined} className={`nav-link ${active === "workouts" ? "nav-link-active" : ""}`} href="/workouts" onClick={closeNav}><Dumbbell size={18} />Workouts</Link>
+          </div>
+          <div className="nav-section">
+            <p className="nav-label">OPERATIONS</p>
+            <Link aria-current={active === "followups" ? "page" : undefined} className={`nav-link ${active === "followups" ? "nav-link-active" : ""}`} href="/followups" onClick={closeNav}><CheckSquare size={18} />Attendance follow-up</Link>
+            <Link aria-current={active === "communications" ? "page" : undefined} className={`nav-link ${active === "communications" ? "nav-link-active" : ""}`} href="/communications" onClick={closeNav}><MessageCircle size={18} />Messages</Link>
+            <Link aria-current={active === "action-plan" ? "page" : undefined} className={`nav-link ${active === "action-plan" ? "nav-link-active" : ""}`} href="/action-plan" onClick={closeNav}><ClipboardList size={18} />Action plan</Link>
           </div>
           <div className="nav-section">
             <p className="nav-label">ADMINISTRATION</p>

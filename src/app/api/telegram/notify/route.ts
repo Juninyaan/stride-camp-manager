@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const events = new Set(["registration_created", "medical_submitted", "medical_updated", "medical_reviewed", "payment_updated", "membership_updated", "attendance_saved", "staff_access_reviewed", "client_access_reviewed"]);
+const events = new Set(["registration_created", "medical_submitted", "medical_updated", "medical_reviewed", "payment_updated", "membership_updated", "attendance_saved", "staff_access_reviewed", "client_access_reviewed", "custom_message", "action_task_assigned", "action_task_updated", "action_task_status_changed"]);
 
 function text(value: unknown, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 160) : fallback;
@@ -30,6 +30,10 @@ function messageFor(event: string, payload: Record<string, unknown>) {
     case "attendance_saved": return `Attendance saved\nSession: ${text(payload.sessionTitle, "Session")}\nSession date: ${text(payload.sessionDate, "Not specified")}\nPresent (${number(payload.present)}): ${names(payload.presentNames)}\nAbsent (${number(payload.absent)}): ${names(payload.absentNames)}\nExcused (${number(payload.excused)}): ${names(payload.excusedNames)}${Array.isArray(payload.unmarkedNames) && payload.unmarkedNames.length ? `\nNot marked: ${names(payload.unmarkedNames)}` : ""}`;
     case "staff_access_reviewed": return `Staff access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Staff account")}\nName: ${text(payload.accountName, "Not provided")}`;
     case "client_access_reviewed": return `Client portal access ${text(payload.decision, "updated")}\nAccount: ${text(payload.email, "Client account")}\nClient: ${text(payload.clientName, "Not linked")}`;
+    case "custom_message": return `${text(payload.subject, "Stride announcement")}\n\n${text(payload.message, "No message content")}`;
+    case "action_task_assigned": return `New action assigned\nTask: ${text(payload.taskTitle, "Action task")}\nAssigned to: ${text(payload.trainerName, "Trainer")}\nDeadline: ${text(payload.dueDate, "No deadline")}\nCategory: ${text(payload.category, "General")}`;
+    case "action_task_updated": return `Action plan update\nTask: ${text(payload.taskTitle, "Action task")}\nUpdate: ${text(payload.update, "Task updated")}\nBy: ${text(payload.updatedBy, "Trainer")}`;
+    case "action_task_status_changed": return `Action status changed\nTask: ${text(payload.taskTitle, "Action task")}\nStatus: ${text(payload.status, "Updated")}\nBy: ${text(payload.updatedBy, "Trainer")}`;
     default: return null;
   }
 }

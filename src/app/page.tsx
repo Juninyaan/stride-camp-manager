@@ -49,10 +49,12 @@ import {
   type CampColor,
   type CampSession,
   type CampTransfer,
+  type MonthlyPayment,
   type Participant,
   type Registration,
   type Trainer,
 } from "@/lib/camp-model";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type Modal =
   | { type: "camp" }
@@ -67,6 +69,57 @@ const attendanceOptions: { value: AttendanceStatus; label: string }[] = [
   { value: "absent", label: "Absent" },
   { value: "excused", label: "Excused" },
 ];
+
+const analyticsPalette = ["#d9ad35", "#7fd0a4", "#e98c82", "#9d8be8", "#6bb7d6", "#d68ab8"];
+const monthLabel = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+
+function DashboardAnalytics({ camps, registrations, monthlyPayments, sessions, attendance }: { camps: Camp[]; registrations: Registration[]; monthlyPayments: MonthlyPayment[]; sessions: CampSession[]; attendance: AttendanceRecord[] }) {
+  const campNames = new Map(camps.map((camp) => [camp.id, camp.name]));
+  const monthKeys = new Set<string>();
+  registrations.forEach((item) => item.registeredAt && monthKeys.add(item.registeredAt.slice(0, 7)));
+  monthlyPayments.forEach((item) => item.billingMonth && monthKeys.add(item.billingMonth.slice(0, 7)));
+  const currentMonth = localDate().slice(0, 7);
+  monthKeys.add(currentMonth);
+  const months = Array.from(monthKeys).sort().slice(-12);
+  const campIds = camps.filter((camp) => !camp.archivedAt).map((camp) => camp.id);
+  const clientGrowth = months.map((month) => {
+    const row: Record<string, string | number> = { month: monthLabel(month), newClients: 0, totalClients: 0 };
+    const eligible = registrations.filter((item) => item.status !== "withdrawn" && item.registeredAt.slice(0, 7) <= month);
+    row.newClients = new Set(registrations.filter((item) => item.status !== "withdrawn" && item.registeredAt.slice(0, 7) === month).map((item) => item.participantId)).size;
+    row.totalClients = new Set(eligible.map((item) => item.participantId)).size;
+    campIds.forEach((campId) => {
+      row[`camp_${campId}`] = new Set(registrations.filter((item) => item.campId === campId && item.status !== "withdrawn" && item.registeredAt.slice(0, 7) === month).map((item) => item.participantId)).size;
+    });
+    return row;
+  });
+  const revenueByMonth = months.map((month) => {
+    const row: Record<string, string | number> = { month: monthLabel(month), revenue: 0 };
+    const paidRegistrations = registrations.filter((item) => item.paymentStatus === "paid" && item.paidOn?.slice(0, 7) === month);
+    const paidMonthly = monthlyPayments.filter((item) => item.status === "paid" && item.paidAt?.slice(0, 7) === month);
+    row.revenue = paidRegistrations.reduce((sum, item) => sum + item.amount, 0) + paidMonthly.reduce((sum, item) => sum + item.amount, 0);
+    campIds.forEach((campId) => {
+      row[`camp_${campId}`] = paidRegistrations.filter((item) => item.campId === campId).reduce((sum, item) => sum + item.amount, 0) + paidMonthly.filter((item) => item.campId === campId).reduce((sum, item) => sum + item.amount, 0);
+    });
+    return row;
+  });
+  const classAttendance = Array.from(new Set(sessions.map((session) => session.title))).map((title) => {
+    const sessionIds = new Set(sessions.filter((session) => session.title === title).map((session) => session.id));
+    const records = attendance.filter((item) => sessionIds.has(item.sessionId));
+    const present = records.filter((item) => item.status === "present").length;
+    return { title, sessions: sessionIds.size, present, rate: records.length ? Math.round((present / records.length) * 100) : 0 };
+  }).sort((a, b) => b.rate - a.rate);
+  const campLines = campIds.slice(0, 6);
+
+  return <section className="dashboard-analytics" aria-label="Workspace analytics">
+    <div className="section-title-row"><div><p className="module-eyebrow">INSIGHTS</p><h2>Growth, revenue & attendance</h2><p>Track how each camp is growing and where participation is strongest.</p></div></div>
+    <div className="dashboard-analytics-grid">
+      <article className="panel analytics-card analytics-card-wide"><div className="panel-heading"><div><h2>Client growth</h2><p>New registrations and total clients over the last 12 months.</p></div><Users size={18} /></div><div className="analytics-chart"><ResponsiveContainer width="100%" height={270}><LineChart data={clientGrowth} margin={{ top: 8, right: 12, left: -18, bottom: 4 }}><CartesianGrid stroke="#303033" strokeDasharray="3 3" /><XAxis dataKey="month" stroke="#89847a" tick={{ fontSize: 11 }} /><YAxis stroke="#89847a" allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip contentStyle={{ background: "#1b1b1b", border: "1px solid #51441f", borderRadius: 8, color: "#f4efe2" }} /><Legend /><Line type="monotone" dataKey="newClients" name="New clients" stroke="#7fd0a4" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="totalClients" name="Total clients" stroke="#d9ad35" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer></div></article>
+      <article className="panel analytics-card"><div className="panel-heading"><div><h2>Monthly revenue</h2><p>Collected registration and monthly payment revenue.</p></div><CreditCard size={18} /></div><div className="analytics-chart"><ResponsiveContainer width="100%" height={270}><BarChart data={revenueByMonth} margin={{ top: 8, right: 12, left: -8, bottom: 4 }}><CartesianGrid stroke="#303033" strokeDasharray="3 3" /><XAxis dataKey="month" stroke="#89847a" tick={{ fontSize: 11 }} /><YAxis stroke="#89847a" tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => formatMoney(Number(value))} contentStyle={{ background: "#1b1b1b", border: "1px solid #51441f", borderRadius: 8, color: "#f4efe2" }} /><Bar dataKey="revenue" name="Revenue" fill="#d9ad35" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div></article>
+      <article className="panel analytics-card analytics-card-wide"><div className="panel-heading"><div><h2>Growth by camp</h2><p>New clients added to each active camp by month.</p></div><CalendarDays size={18} /></div><div className="analytics-chart"><ResponsiveContainer width="100%" height={270}><LineChart data={clientGrowth} margin={{ top: 8, right: 12, left: -18, bottom: 4 }}><CartesianGrid stroke="#303033" strokeDasharray="3 3" /><XAxis dataKey="month" stroke="#89847a" tick={{ fontSize: 11 }} /><YAxis stroke="#89847a" allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip contentStyle={{ background: "#1b1b1b", border: "1px solid #51441f", borderRadius: 8, color: "#f4efe2" }} /><Legend />{campLines.map((campId, index) => <Line key={campId} type="monotone" dataKey={`camp_${campId}`} name={campNames.get(campId) || "Camp"} stroke={analyticsPalette[index % analyticsPalette.length]} strokeWidth={2} dot={false} />)}</LineChart></ResponsiveContainer></div></article>
+      <article className="panel analytics-card"><div className="panel-heading"><div><h2>Attendance by class</h2><p>Present rate across each session class.</p></div><Activity size={18} /></div>{classAttendance.length ? <div className="analytics-class-list">{classAttendance.slice(0, 8).map((item) => <div className="analytics-class-row" key={item.title}><div><strong>{item.title}</strong><span>{item.sessions} {item.sessions === 1 ? "session" : "sessions"} · {item.present} present records</span></div><strong>{item.rate}%</strong><div className="analytics-progress"><span style={{ width: `${item.rate}%` }} /></div></div>)}</div> : <div className="empty-state">Attendance by class will appear after sessions are marked.</div>}</article>
+    </div>
+  </section>;
+}
 
 function PublicLandingPage() {
   return <main className="public-site">
@@ -97,6 +150,7 @@ function HomeWorkspace() {
   const [camps, setCamps] = useState<Camp[]>(() => (client ? [] : seedData().camps));
   const [participants, setParticipants] = useState<Participant[]>(() => (client ? [] : seedData().participants));
   const [registrations, setRegistrations] = useState<Registration[]>(() => (client ? [] : seedData().registrations));
+  const [monthlyPayments, setMonthlyPayments] = useState<MonthlyPayment[]>(() => (client ? [] : seedData().monthlyPayments));
   const [transfers, setTransfers] = useState<CampTransfer[]>(() => (client ? [] : seedData().transfers));
   const [sessions, setSessions] = useState<CampSession[]>(() => (client ? [] : seedData().sessions));
   const [trainers, setTrainers] = useState<Trainer[]>(() => (client ? [] : seedData().trainers));
@@ -136,6 +190,7 @@ function HomeWorkspace() {
         setCamps(data.camps);
         setParticipants(data.participants);
         setRegistrations(data.registrations);
+        setMonthlyPayments(data.monthlyPayments);
         setTransfers(data.transfers);
         setSessions(data.sessions);
         setTrainers(data.trainers);
@@ -515,6 +570,8 @@ function HomeWorkspace() {
             <p className="stat-foot">Registered athletes with a balance due</p>
           </article>
         </section>
+
+        <DashboardAnalytics camps={visibleCamps} registrations={registrations} monthlyPayments={monthlyPayments} sessions={sessions} attendance={attendance} />
 
         <section className="overview-primary-grid" aria-label="Today's work">
           <article className="panel overview-agenda">

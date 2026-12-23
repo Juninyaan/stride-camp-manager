@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, CreditCard, ExternalLink, Users } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
@@ -40,6 +41,8 @@ function matchesFilter(registration: Registration, filter: PaymentFilter) {
 export default function PaymentsPage() {
   const { data, loading, error, client, reload } = useCampWorkspace();
   const { session } = useSupabase();
+  const searchParams = useSearchParams();
+  const participantId = searchParams.get("participant") ?? "";
   const [view, setView] = useState<"monthly" | "registrations">("registrations");
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [campFilter, setCampFilter] = useState("");
@@ -100,9 +103,12 @@ export default function PaymentsPage() {
     reload();
   }
 
-  const registrations = data.registrations.map((registration) => withExpiry(registration, today));
+  const registrations = data.registrations
+    .filter((registration) => !participantId || registration.participantId === participantId)
+    .map((registration) => withExpiry(registration, today));
   const campById = new Map(data.camps.map((camp) => [camp.id, camp]));
   const athleteById = new Map(data.participants.map((athlete) => [athlete.id, athlete]));
+  const participant = participantId ? athleteById.get(participantId) : undefined;
   const due = registrations.filter((registration) => matchesFilter(registration, "due"));
   const paid = registrations.filter((registration) => matchesFilter(registration, "paid"));
   const waitlisted = registrations.filter((registration) => registration.status === "waitlisted");
@@ -118,7 +124,14 @@ export default function PaymentsPage() {
   });
 
   return (
-    <AppShell active="clients" breadcrumb="Clients / Payments" campCount={data.camps.length} athleteCount={data.participants.length} paymentCount={due.length} tabs={[
+    <AppShell active="clients" breadcrumb={`Clients / ${participant ? `${fullName(participant)} / ` : ""}Payments`} campCount={data.camps.length} athleteCount={data.participants.length} paymentCount={due.length} tabs={participant ? [
+      { label: "General information", href: `/participants?id=${participant.id}` },
+      { label: "Roster & camps", href: `/participants/roster?id=${participant.id}` },
+      { label: "Payments", href: `/payments?participant=${participant.id}`, active: true },
+      { label: "Attendance", href: `/participants/attendance?id=${participant.id}` },
+      { label: "Measurements", href: `/participants/measurements?id=${participant.id}` },
+      { label: "Medical & consent", href: `/participants/medical?id=${participant.id}` },
+    ] : [
       { label: "Client directory", href: "/participants" },
       { label: "Payments", href: "/payments", active: true },
       { label: "Camp registrations", href: "/camps" },
@@ -126,9 +139,9 @@ export default function PaymentsPage() {
       <div className="dashboard-content module-page">
         <ModuleHeading
           eyebrow="OPERATIONS"
-          title="Payments"
-          description="Track monthly charges, record receipts, and review camp registration payment history."
-          actions={<Link className="secondary-button" href="/camps"><Users size={16} />Open camps</Link>}
+          title={participant ? `${fullName(participant)} · Payments` : "Payments"}
+          description={participant ? "Review this client’s camp charges, payment status, and receipts." : "Track monthly charges, record receipts, and review camp registration payment history."}
+          actions={<Link className="secondary-button" href={participant ? `/participants?id=${participant.id}` : "/camps"}><Users size={16} />{participant ? "Open profile" : "Open camps"}</Link>}
         />
 
         {error && <p className="camp-alert" role="alert">{error}</p>}

@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable react/no-unescaped-entities */
+
 import { useEffect, useState } from "react";
 import { Activity, ArrowLeft, BarChart3, HeartPulse, LogOut } from "lucide-react";
 import Link from "next/link";

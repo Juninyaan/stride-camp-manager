@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useSupabase } from "@/lib/supabase-context";
 import { notifyTelegram } from "@/lib/telegram-notifications";
 import { medicalConsentAgreement } from "@/lib/medical-consent";
+import { buildMedicalReportHtml } from "@/lib/medical-report";
 import { AppShell } from "@/components/app-shell";
 import { ModuleHeading } from "@/components/module-heading";
 import { ParticipantImport } from "@/components/participant-import";
@@ -190,6 +191,8 @@ function AthleteRecords() {
   }, [client, session]);
 
   useEffect(() => {
+    // Reset the portal intake before loading the newly selected client.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!liveClient || !selectedId) { setPortalIntake(null); return; }
     let current = true;
     setPortalIntakeLoading(true);
@@ -245,7 +248,7 @@ function AthleteRecords() {
       return `<tr><td>${escapeReportHtml(label)}</td><td><b>${answer}</b>${details ? `<br><small>${escapeReportHtml(details)}</small>` : ""}</td></tr>`;
     }).join("");
     const report = `<!doctype html><html><head><meta charset="utf-8"><title>Stride Medical Report - ${escapeReportHtml(fullName(selected))}</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#202020;line-height:1.45;font-size:12px}h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;border-bottom:1px solid #bbb;padding-bottom:5px;margin:22px 0 10px}.brand{font-weight:700;color:#a47a00;letter-spacing:.08em;text-transform:uppercase}.meta{color:#555;margin-bottom:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.field{border-bottom:1px solid #ddd;padding:5px 0}.field b{display:block;font-size:10px;color:#666;text-transform:uppercase}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:7px;vertical-align:top}td:first-child{width:68%;font-weight:600}.status{padding:8px;background:#f3f0e7;border:1px solid #d5bf70}.signature{max-width:280px;max-height:110px;border:1px solid #aaa;margin-top:8px}.footer{margin-top:30px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:8px}.no-print{margin-top:20px;padding:10px 16px}@media print{.no-print{display:none}}</style></head><body><div class="brand">Stride Camp Manager</div><h1>Medical Intake Report</h1><div class="meta">Prepared for official use · Generated ${escapeReportHtml(new Date().toLocaleString())}</div><div class="grid"><div class="field"><b>Full legal name</b>${escapeReportHtml(portalIntake.full_legal_name)}</div><div class="field"><b>Preferred name</b>${escapeReportHtml(portalIntake.preferred_name)}</div><div class="field"><b>Date of birth</b>${escapeReportHtml(portalIntake.date_of_birth)}</div><div class="field"><b>Phone</b>${escapeReportHtml(portalIntake.phone || selected.phone)}</div><div class="field"><b>Email</b>${escapeReportHtml(portalIntake.email || selected.email)}</div><div class="field"><b>Blood type</b>${escapeReportHtml(portalIntake.blood_type)}</div><div class="field"><b>Occupation</b>${escapeReportHtml(portalIntake.occupation)}</div><div class="field"><b>Camp / cohort</b>${escapeReportHtml(portalIntake.bootcamp_or_cohort)}</div></div><h2>Emergency contacts</h2><div class="grid"><div class="field"><b>Primary contact</b>${escapeReportHtml([portalIntake.emergency_contact_1_name, portalIntake.emergency_contact_1_phone, portalIntake.emergency_contact_1_relationship].filter(Boolean).join(" · "))}</div><div class="field"><b>Secondary contact</b>${escapeReportHtml([portalIntake.emergency_contact_2_name, portalIntake.emergency_contact_2_phone, portalIntake.emergency_contact_2_relationship].filter(Boolean).join(" · "))}</div></div><h2>Medical information</h2><table>${answers}</table><div class="field"><b>Other medical conditions</b>${escapeReportHtml(portalIntake.other_medical_conditions || "None recorded")}</div><h2>Consent and staff review</h2><div class="status"><b>Consent accepted:</b> ${portalIntake.consent_accepted ? "Yes" : "No"}<br><b>Submitted:</b> ${escapeReportHtml(portalIntake.submitted_at)}<br><b>Medical clearance:</b> ${escapeReportHtml(portalIntake.medical_clearance_status)}<br><b>Medically fit for exercise:</b> ${portalIntake.medically_fit_for_exercise ? "Yes" : "No"}${portalIntake.medical_clearance_notes ? `<br><b>Review note:</b> ${escapeReportHtml(portalIntake.medical_clearance_notes)}` : ""}</div><h2>Digital signature</h2>${signatureUrl ? `<img class="signature" src="${escapeReportHtml(signatureUrl)}" alt="Client digital signature">` : "<p>Signature image is not available.</p>"}<p><b>Consent documents:</b> ${portalIntake.documents_submitted_at ? `Submitted ${escapeReportHtml(portalIntake.documents_submitted_at)}. ID documents are retained securely by Stride Camp Manager.` : "Not submitted."}</p>${clearanceUrl ? `<p><b>Doctor clearance letter:</b> <a href="${escapeReportHtml(clearanceUrl)}">Open attached letter</a></p>` : ""}<div class="footer">Confidential personal and medical information. Handle securely.</div><button class="no-print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
-    reportWindow.document.write(enhanceMedicalReportHtml(report.replace("</div><h2>Digital signature</h2>", `<br><br><b>Client medical information agreement:</b><br>${escapeReportHtml(medicalConsentAgreement)}</div><h2>Digital signature</h2>`)));
+    reportWindow.document.write(buildMedicalReportHtml(portalIntake, selected, signatureUrl, clearanceUrl));
     reportWindow.document.close();
   }
 
@@ -287,6 +290,11 @@ function AthleteRecords() {
     setSelectedId(id);
     setShowAllHistory(false);
     syncUrl(id, campFilter);
+  }
+
+  function selectSummaryAthlete(id: string) {
+    setSelectedId(id);
+    setShowAllHistory(false);
   }
 
   function toggleParticipantSelection(id: string) {
@@ -369,8 +377,28 @@ function AthleteRecords() {
     selectableListedIds.every((id) => selectedParticipantIds.includes(id));
   const selectedOutsideVisible = selectedParticipantIds.filter((id) => !selectableListedIds.includes(id)).length;
   const canSelectAllListed = allSelectableListedSelected || selectedOutsideVisible + selectableListedIds.length <= 100;
-  const selected = participants.find((item) => item.id === selectedId) ?? listed[0] ?? participants[0];
+  const hasExplicitClient = Boolean(searchParams.get("id"));
+  const selected = participants.find((item) => item.id === selectedId) ?? (hasExplicitClient ? listed[0] ?? participants[0] : undefined);
   const filterCamp = campFilter ? campById.get(campFilter) : undefined;
+  const visibleCamps = camps.filter((camp) => !camp.archivedAt);
+  const registeredClientIds = new Set(regs.filter((item) => item.status === "registered").map((item) => item.participantId));
+  const activeClientIds = new Set(regs.filter((item) => item.status === "registered" && item.membershipStatus === "active").map((item) => item.participantId));
+  const paidClientIds = new Set(regs.filter((item) => item.status !== "withdrawn" && item.paymentStatus === "paid").map((item) => item.participantId));
+  const activeParticipantCount = activeClientIds.size;
+  const registeredParticipantCount = registeredClientIds.size;
+  const paidParticipantCount = paidClientIds.size;
+  const inactiveParticipantCount = participants.filter((item) => !item.archivedAt && !activeClientIds.has(item.id)).length;
+  const paymentDueParticipantCount = participants.filter((item) => !item.archivedAt && registeredClientIds.has(item.id) && !paidClientIds.has(item.id)).length;
+  const campSummary = visibleCamps.map((camp) => {
+    const campRegs = regs.filter((item) => item.campId === camp.id && item.status !== "withdrawn");
+    return {
+      camp,
+      participants: new Set(campRegs.map((item) => item.participantId)).size,
+      active: new Set(campRegs.filter((item) => item.status === "registered" && item.membershipStatus === "active").map((item) => item.participantId)).size,
+      paid: new Set(campRegs.filter((item) => item.paymentStatus === "paid").map((item) => item.participantId)).size,
+      due: new Set(campRegs.filter((item) => item.paymentStatus !== "paid").map((item) => item.participantId)).size,
+    };
+  });
   const selectedHasPrimary = selectedParticipantIds.every((id) => regs.some((item) => item.participantId === id && item.isPrimary));
   const selectedCampPrimary = !campFilter || selectedParticipantIds.every((id) => regs.some((item) =>
     item.participantId === id && item.campId === campFilter && item.isPrimary && item.status !== "withdrawn"));
@@ -904,24 +932,22 @@ function AthleteRecords() {
       campCount={camps.filter((camp) => !camp.archivedAt).length}
       athleteCount={participants.filter((item) => !item.archivedAt).length}
       tabs={[
-        { label: "General information", href: selected ? `/participants?id=${selected.id}` : "/participants", active: true },
-        { label: "Roster & camps", href: selected ? `/participants/roster?id=${selected.id}` : "/participants/roster" },
-        { label: "Payments", href: "/payments" },
-        { label: "Attendance", href: selected ? `/participants/attendance?id=${selected.id}` : "/participants/attendance" },
-        { label: "Measurements", href: selected ? `/participants/measurements?id=${selected.id}` : "/participants/measurements" },
-        { label: "Medical & consent", href: selected ? `/participants/medical?id=${selected.id}` : "/participants/medical" },
+        { label: "General information", href: hasExplicitClient && selected ? `/participants?id=${selected.id}` : "/participants", active: true },
+        { label: "Roster & camps", href: hasExplicitClient && selected ? `/participants/roster?id=${selected.id}` : "/participants/roster" },
+        { label: "Payments", href: hasExplicitClient && selected ? `/payments?participant=${selected.id}` : "/payments" },
+        { label: "Attendance", href: hasExplicitClient && selected ? `/participants/attendance?id=${selected.id}` : "/camps/attendance" },
+        { label: "Measurements", href: hasExplicitClient && selected ? `/participants/measurements?id=${selected.id}` : "/reports" },
+        { label: "Medical & consent", href: hasExplicitClient && selected ? `/participants/medical?id=${selected.id}` : "/portal/approvals" },
       ]}
     >
-      <div className="dashboard-content">
+      <div className={`dashboard-content ${hasExplicitClient ? "client-general-page" : "client-summary-page"}`}>
         <ModuleHeading
           eyebrow="PEOPLE"
           title="Clients"
-          description="Search client profiles, review camp history, and manage health and attendance records."
+          description="See the client portfolio at a glance, then open a dedicated workspace when you need detailed records."
           actions={
             <>
               {filterCamp && <Link className="secondary-button" href={`/camps?id=${filterCamp.id}`}>Back to {filterCamp.name}</Link>}
-              {selected && <Link className="secondary-button" href="#client-report"><BarChart3 size={15} />View report</Link>}
-              <Link className="secondary-button" href="/portal/approvals">Portal approvals</Link>
               <Link className="primary-button" href="/?new=athlete"><UserPlus size={16} />Add client</Link>
             </>
           }
@@ -934,6 +960,60 @@ function AthleteRecords() {
         <ParticipantImport client={liveClient} camps={camps} participants={participants} registrations={registrations} onImported={async () => {
           await reloadWorkspace();
         }} />
+
+        {!hasExplicitClient && (
+          <section className="client-summary-dashboard" aria-label="Client portfolio summary">
+            <section className="panel client-record-entry-panel" aria-label="Add client record">
+              <div className="panel-heading"><div><p className="eyebrow">CLIENT RECORDS</p><h2>Add details for a client</h2><p>Choose a camp and client, then open the record you want to update.</p></div><Plus size={18} /></div>
+              <div className="client-record-entry-controls">
+                <label className="filter-select"><span>Camp</span><select value={campFilter} onChange={(event) => changeCampFilter(event.target.value)}><option value="">All camps</option>{visibleCamps.map((camp) => <option key={camp.id} value={camp.id}>{camp.name}</option>)}</select></label>
+                <label className="participant-search"><Search size={14} /><input aria-label="Search clients" placeholder="Search clients..." value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+                <label className="filter-select"><span>Client</span><select value={selected?.id ?? ""} onChange={(event) => selectSummaryAthlete(event.target.value)}><option value="">Select a client</option>{listed.map((person) => <option key={person.id} value={person.id}>{fullName(person)} · {statusOf(person.id)}</option>)}</select></label>
+              </div>
+              <div className="client-record-entry-actions">
+                <button className="secondary-button" disabled={!selected} type="button" onClick={() => selected && openModal({ type: "medical" })}><HeartPulse size={15} />Medical & consent</button>
+                <button className="secondary-button" disabled={!selected} type="button" onClick={() => selected && openModal({ type: "vital" })}><Activity size={15} />Measurement</button>
+                <button className="secondary-button" disabled={!selected} type="button" onClick={() => { const registration = selected ? regs.find((item) => item.participantId === selected.id && item.status !== "withdrawn" && item.paymentStatus !== "paid") : undefined; if (registration) openModal({ type: "payment", registrationId: registration.id }); else setActionNotice("This client has no unpaid registration to record."); }}><Tag size={15} />Payment</button>
+                <button className="secondary-button" disabled={!selected} type="button" onClick={() => selected && openModal({ type: "profile" })}><UserPlus size={15} />Client details</button>
+              </div>
+            </section>
+            <section className="stats-grid module-stats client-summary-stats">
+              <article className="stat-card"><div className="stat-top"><span>Active clients</span><span className="stat-icon stat-icon-green"><Activity size={17} /></span></div><div className="stat-value">{activeParticipantCount}</div><p className="stat-foot">Currently active in a camp</p></article>
+              <article className="stat-card"><div className="stat-top"><span>Registered</span><span className="stat-icon stat-icon-yellow"><CalendarDays size={17} /></span></div><div className="stat-value">{registeredParticipantCount}</div><p className="stat-foot">Clients with a camp registration</p></article>
+              <article className="stat-card"><div className="stat-top"><span>Paid</span><span className="stat-icon stat-icon-lavender"><Tag size={17} /></span></div><div className="stat-value">{paidParticipantCount}</div><p className="stat-foot">Clients with payment recorded</p></article>
+              <article className="stat-card"><div className="stat-top"><span>Inactive</span><span className="stat-icon stat-icon-peach"><HeartPulse size={17} /></span></div><div className="stat-value">{inactiveParticipantCount}</div><p className="stat-foot">Not currently active</p></article>
+              <article className="stat-card"><div className="stat-top"><span>Payment due</span><span className="stat-icon stat-icon-peach"><Tag size={17} /></span></div><div className="stat-value">{paymentDueParticipantCount}</div><p className="stat-foot">Registered clients to follow up</p></article>
+            </section>
+
+            <section className="panel client-camp-summary-panel">
+              <div className="panel-heading"><div><p className="eyebrow">CAMP PARTICIPATION</p><h2>Clients by camp</h2><p>See the current participant mix without opening every client profile.</p></div><Link className="secondary-button" href="/camps">Open camps</Link></div>
+              {campSummary.length === 0 ? <div className="empty-state">No active camps yet.</div> : (
+                <div className="participant-table-wrap">
+                  <table className="participant-table client-camp-summary-table">
+                    <thead><tr><th>CAMP</th><th>PARTICIPANTS</th><th>ACTIVE</th><th>PAID</th><th>PAYMENT DUE</th></tr></thead>
+                    <tbody>{campSummary.map(({ camp, participants: count, active, paid, due }) => (
+                      <tr key={camp.id}>
+                        <td><Link className="inline-link" href={`/camps?id=${camp.id}`}>{camp.name}</Link><span className="cell-sub">{formatDate(camp.startDate)} – {formatDate(camp.endDate)}</span></td>
+                        <td><strong>{count}</strong></td><td>{active}</td><td>{paid}</td><td>{due}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="panel client-overview-actions" aria-label="Client workspace shortcuts">
+              <div className="panel-heading"><div><p className="eyebrow">QUICK NAVIGATION</p><h2>Client workspace</h2><p>Open the detailed area you need without scanning a client list first.</p></div></div>
+              <div className="client-overview-action-grid">
+                <Link className="client-overview-action-card" href="/participants/roster"><CalendarDays size={18} /><span><strong>Roster & camps</strong><small>Review registrations and camp membership.</small></span><span className="client-overview-action-link">Open</span></Link>
+                <Link className="client-overview-action-card" href="/payments"><Tag size={18} /><span><strong>Payments</strong><small>Track collected payments and balances due.</small></span><span className="client-overview-action-link">Open</span></Link>
+                <Link className="client-overview-action-card" href="/camps/attendance"><Activity size={18} /><span><strong>Attendance</strong><small>Open session attendance and follow-up.</small></span><span className="client-overview-action-link">Open</span></Link>
+                <Link className="client-overview-action-card" href="/reports"><BarChart3 size={18} /><span><strong>Reports</strong><small>Compare participation and progress.</small></span><span className="client-overview-action-link">Open</span></Link>
+                <Link className="client-overview-action-card" href="/portal/approvals"><HeartPulse size={18} /><span><strong>Medical & consent</strong><small>Review submitted health and consent records.</small></span><span className="client-overview-action-link">Open</span></Link>
+              </div>
+            </section>
+          </section>
+        )}
 
         <div className="athlete-layout">
           <aside className="panel athlete-list-panel" aria-label="Athletes">
@@ -1043,6 +1123,17 @@ function AthleteRecords() {
                     <div className="stat-value stat-value-small">{lastAttended ? formatDateYear(lastAttended) : "—"}</div>
                     <p className="stat-foot">{recentAttended} {recentAttended === 1 ? "session" : "sessions"} in the last 30 days</p>
                   </article>
+                </section>
+
+                <section className="panel client-overview-actions" aria-label="Client workspace shortcuts">
+                  <div className="panel-heading"><div><p className="eyebrow">QUICK NAVIGATION</p><h2>Client workspace</h2><p>Open a dedicated tab when you need detailed records.</p></div></div>
+                  <div className="client-overview-action-grid">
+                    <Link className="client-overview-action-card" href={`/participants/roster?id=${selected.id}`}><CalendarDays size={18} /><span><strong>Roster & camps</strong><small>Camp memberships, registration status, and fees.</small></span><span className="client-overview-action-link">Open</span></Link>
+                    <Link className="client-overview-action-card" href={`/payments?participant=${selected.id}`}><Tag size={18} /><span><strong>Payments</strong><small>Charges, receipts, and outstanding balances.</small></span><span className="client-overview-action-link">Open</span></Link>
+                    <Link className="client-overview-action-card" href={`/participants/attendance?id=${selected.id}`}><Activity size={18} /><span><strong>Attendance</strong><small>Attendance history and regularity.</small></span><span className="client-overview-action-link">Open</span></Link>
+                    <Link className="client-overview-action-card" href={`/participants/measurements?id=${selected.id}`}><BarChart3 size={18} /><span><strong>Measurements</strong><small>Fitness progress and vital records.</small></span><span className="client-overview-action-link">Open</span></Link>
+                    <Link className="client-overview-action-card" href={`/participants/medical?id=${selected.id}`}><HeartPulse size={18} /><span><strong>Medical & consent</strong><small>Safety information and submitted consent.</small></span><span className="client-overview-action-link">Open</span></Link>
+                  </div>
                 </section>
 
                 <section className="panel detail-panel client-report-panel" id="client-report">

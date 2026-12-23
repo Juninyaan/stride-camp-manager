@@ -6,6 +6,7 @@ import { Activity, ArrowRight, BarChart3, CalendarDays, CheckCircle2, Clock3, Fi
 import { useSupabase } from "@/lib/supabase-context";
 import { notifyTelegram } from "@/lib/telegram-notifications";
 import { medicalConsentAgreement } from "@/lib/medical-consent";
+import { buildMedicalReportHtml } from "@/lib/medical-report";
 
 type Participant = { id: string; first_name: string; last_name: string; email: string | null; phone: string | null };
 type Camp = { id: string; name: string; location: string | null; start_date: string; end_date: string };
@@ -46,37 +47,6 @@ const escapeReportHtml = (value: unknown) => String(value ?? "—")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
 
-const enhanceMedicalReportHtml = (report: string) => report.replace("</style>", `<style>
-  @media screen {
-    body { max-width: 980px; margin: 0 auto; padding: 46px 54px 80px; background: #101112; color: #f4efe2; font-family: Inter, Arial, sans-serif; }
-    body::before { display: block; height: 4px; margin: -46px -54px 42px; background: linear-gradient(90deg, #8c6715, #e4bf4e, #8c6715); content: ""; }
-    .brand { display: inline-block; margin-bottom: 15px; padding: 7px 11px; border: 1px solid #5d4a1d; border-radius: 999px; background: #241f12; color: #e4c35c; font-size: 11px; letter-spacing: .18em; }
-    h1 { color: #fff9ea; font-size: 38px; font-weight: 500; letter-spacing: -.04em; }
-    .meta { color: #aca58f; font-size: 12px; }
-    h2 { margin-top: 34px; border: 0; color: #e4c35c; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
-    .grid { gap: 10px; }
-    .field, td { border-color: #363638; }
-    .field { padding: 12px 14px; border: 1px solid #303033; border-radius: 8px; background: #18191a; }
-    .field b { margin-bottom: 5px; color: #9d967f; letter-spacing: .08em; }
-    table { overflow: hidden; border: 1px solid #303033; border-radius: 9px; background: #18191a; }
-    td { padding: 12px 14px; }
-    td:first-child { color: #d9d2bd; }
-    td:nth-child(2) { color: #f6f0df; }
-    .status { padding: 16px; border-color: #6d5720; border-radius: 9px; background: linear-gradient(135deg, #282111, #191817); color: #eee5c9; }
-    .signature { padding: 12px; border-color: #6d5720; border-radius: 9px; background: #fff; }
-    .footer { margin-top: 42px; border-color: #363638; color: #8f8978; }
-    .no-print { border: 1px solid #e4bf4e; border-radius: 7px; background: #d9ad35; color: #17130a; font-weight: 700; cursor: pointer; }
-    .no-print:hover { background: #f0cf68; }
-  }
-  @media print {
-    body { color: #222; }
-    .brand { padding: 0; border: 0; background: transparent; }
-    .field, table, .status { background: #fff; }
-    .field, td { border-color: #d9d9d9; }
-    h2 { color: #8d6915; }
-  }
-</style>`);
-
 const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: process.env.NEXT_PUBLIC_CURRENCY || "MVR" }).format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
 const timeLabel = (value: string) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
@@ -111,45 +81,23 @@ function ClientFlow({ intake, registrations, payments, vitals, attendance, onMed
   return <><section className="client-flow-panel"><div className="client-panel-heading"><div><p className="eyebrow">YOUR NEXT STEPS</p><h2>Action center</h2><p>We’ll show anything that needs your attention here.</p></div><CheckCircle2 size={18} /></div>{actions.length ? <div className="client-flow-actions">{actions.map((action) => <article className="client-flow-action" key={action.id}><div><strong>{action.title}</strong><span>{action.detail}</span></div>{action.onClick && <button className="secondary-button" onClick={action.onClick} type="button">{action.label}</button>}</article>)}</div> : <div className="client-flow-clear"><CheckCircle2 size={16} /><span>You’re up to date. No action is currently required.</span></div>}</section><section className="client-flow-panel"><div className="client-panel-heading"><div><p className="eyebrow">YOUR JOURNEY</p><h2>Activity timeline</h2><p>Your recent portal, payment, health, and session activity.</p></div><Clock3 size={18} /></div>{timeline.length ? <div className="client-flow-timeline">{timeline.map((event, index) => <article key={`${event.title}-${event.date}-${index}`}><span className="client-flow-dot" /><div><strong>{event.title}</strong><span>{event.detail}</span><small>{new Date(event.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</small></div></article>)}</div> : <p className="client-empty">Your activity will appear here as your camp journey progresses.</p>}</section></>;
 }
 
-function ClientRecordsPreview({ intake, registrations, payments, vitals, attendance, onMedical, onReport }: { intake: ClientIntake | null; registrations: Registration[]; payments: Payment[]; vitals: Vital[]; attendance: Attendance[]; onMedical: () => void; onReport: () => void }) {
+type ClientRecordsPreviewProps = { intake: ClientIntake | null; registrations: Registration[]; payments: Payment[]; vitals: Vital[]; attendance: Attendance[]; onMedical: () => void; onReport: () => void };
+
+function ClientRecordsPreview(props: ClientRecordsPreviewProps) {
+  return <>
+    <ClientFlow intake={props.intake} registrations={props.registrations} payments={props.payments} vitals={props.vitals} attendance={props.attendance} onMedical={props.onMedical} />
+    <nav className="client-portal-nav-strip" aria-label="Client portal navigation"><span>PORTAL</span><a href="/portal/health">Health records</a><a href="/portal">Overview</a></nav>
+    <section className="client-records-report-bar"><div><p className="eyebrow">DOCUMENTS</p><strong>Medical consent report</strong><span>Keep a printable copy of your submitted health information and consent.</span></div><button className="secondary-button" onClick={props.onReport} type="button"><FileText size={15} />Download report</button></section>
+    <LegacyClientRecordsPreview {...props} />
+  </>;
+}
+
+function LegacyClientRecordsPreview({ intake, registrations, payments, vitals, attendance }: ClientRecordsPreviewProps) {
   const [expanded, setExpanded] = useState(true);
   const present = attendance.filter((item) => item.attendance_status === "present").length;
   const rate = attendance.length ? Math.round((present / attendance.length) * 100) : 0;
   const latest = vitals.at(-1);
   const maxWeight = Math.max(...vitals.map((item) => Number(item.weight_kg) || 0), 1);
-  useEffect(() => {
-    const section = document.querySelector<HTMLElement>(".client-records-detail > section:nth-child(2)");
-    const heading = section?.querySelector<HTMLElement>(".client-records-detail-heading");
-    if (!section || !heading || !expanded) return;
-    const host = document.createElement("div");
-    host.className = "client-metric-graph-host";
-    heading.insertAdjacentElement("afterend", host);
-    const root: Root = createRoot(host);
-    root.render(<><ClientMetricGraph vitals={vitals} /><ClientMeasurementsTable vitals={vitals} /></>);
-    return () => { root.unmount(); host.remove(); };
-  }, [expanded, vitals]);
-  useEffect(() => {
-    const preview = document.querySelector<HTMLElement>(".client-records-preview");
-    const grid = preview?.querySelector<HTMLElement>(".client-records-grid");
-    if (!preview || !grid) return;
-    const host = document.createElement("div");
-    host.className = "client-flow-host";
-    grid.insertAdjacentElement("beforebegin", host);
-    const root: Root = createRoot(host);
-    root.render(<ClientFlow intake={intake} registrations={registrations} payments={payments} vitals={vitals} attendance={attendance} onMedical={onMedical} />);
-    return () => { root.unmount(); host.remove(); };
-  }, [attendance, intake, onMedical, payments, registrations, vitals]);
-  useEffect(() => {
-    const heading = document.querySelector<HTMLElement>(".client-records-preview > .client-panel-heading");
-    if (!heading || heading.querySelector(".client-report-download")) return;
-    const button = document.createElement("button");
-    button.className = "secondary-button client-report-download";
-    button.type = "button";
-    button.textContent = "Download medical report";
-    button.addEventListener("click", onReport);
-    heading.appendChild(button);
-    return () => button.removeEventListener("click", onReport);
-  }, [onReport]);
   return <section className="client-records-preview"><div className="client-panel-heading"><div><p className="eyebrow">YOUR RECORDS</p><h2>Health and attendance</h2><p>Your private measurements, vitals, and session history.</p></div><button className="secondary-button" onClick={() => setExpanded((value) => !value)} type="button">{expanded ? "Hide full records" : "View full records"} <ArrowRight size={14} /></button></div><div className="client-records-grid"><article><span className="client-summary-icon"><HeartPulse size={17} /></span><div><small>MEDICAL STATUS</small><strong>{intake?.medically_fit_for_exercise ? "Cleared" : intake?.medical_clearance_status === "submitted" ? "Under review" : intake?.submitted_at ? "Submitted" : "Not submitted"}</strong><span>{intake?.submitted_at ? dateLabel(intake.submitted_at) : "Complete your intake"}</span></div></article><article><span className="client-summary-icon"><BarChart3 size={17} /></span><div><small>LATEST VITALS</small><strong>{latest?.weight_kg ? `${latest.weight_kg} kg` : "No measurements"}</strong><span>{latest?.resting_heart_rate ? `${latest.resting_heart_rate} bpm resting HR` : "Record not available yet"}</span></div></article><article><span className="client-summary-icon"><Activity size={17} /></span><div><small>ATTENDANCE</small><strong>{attendance.length ? `${rate}% present` : "No records"}</strong><span>{attendance.length ? `${present} of ${attendance.length} sessions` : "Attendance appears after sessions"}</span></div></article></div>{expanded && <div className="client-records-detail"><section><div className="client-records-detail-heading"><div><p className="eyebrow">MEDICAL INTAKE</p><h3>Submitted health information</h3></div><HeartPulse size={18} /></div>{intake ? <><div className="client-records-fields"><span><small>SUBMITTED</small><strong>{intake.submitted_at ? dateLabel(intake.submitted_at) : "Not submitted"}</strong></span><span><small>CLEARANCE</small><strong>{intake.medically_fit_for_exercise ? "Cleared" : intake.medical_clearance_status}</strong></span><span><small>OTHER CONDITIONS</small><strong>{intake.other_medical_conditions || "None recorded"}</strong></span></div><div className="client-health-answer-list">{Object.entries(intake.health_answers || {}).filter(([key]) => !key.endsWith("_details")).map(([key, answer]) => <div key={key}><span>{healthAnswerLabels[key] || key}</span><strong>{answer}</strong></div>)}</div></> : <p className="client-empty">No medical intake record is available.</p>}</section><section><div className="client-records-detail-heading"><div><p className="eyebrow">MEASUREMENTS & VITALS</p><h3>Progress over time</h3></div><BarChart3 size={18} /></div>{vitals.length ? <><div className="client-vitals-chart" aria-label="Weight progress chart">{vitals.map((item) => <div className="client-vital-bar" key={item.id}><span style={{ height: `${Math.max(8, ((Number(item.weight_kg) || 0) / maxWeight) * 100)}%` }} /><small>{dateLabel(item.recorded_on)}</small></div>)}</div><div className="client-vitals-table-wrap"><table className="client-vitals-table"><thead><tr><th>Date</th><th>Weight</th><th>Height</th><th>Resting HR</th><th>Blood pressure</th><th>Notes</th></tr></thead><tbody>{vitals.map((item) => <tr key={item.id}><td>{dateLabel(item.recorded_on)}</td><td>{item.weight_kg ? `${item.weight_kg} kg` : "—"}</td><td>{item.height_cm ? `${item.height_cm} cm` : "—"}</td><td>{item.resting_heart_rate ? `${item.resting_heart_rate} bpm` : "—"}</td><td>{item.systolic && item.diastolic ? `${item.systolic}/${item.diastolic}` : "—"}</td><td>{item.notes || "—"}</td></tr>)}</tbody></table></div></> : <p className="client-empty">No measurements have been recorded yet.</p>}</section><section><div className="client-records-detail-heading"><div><p className="eyebrow">ATTENDANCE HISTORY</p><h3>All recorded sessions</h3></div><Activity size={18} /></div>{attendance.length ? <div className="client-attendance-list">{attendance.map((item) => <div className="client-attendance-row" key={item.session_id}><div><strong>{item.title}</strong><span>{dateLabel(item.starts_at)} · {item.location || "Camp session"}</span></div><span className={`client-attendance-badge client-attendance-${item.attendance_status}`}>{item.attendance_status}</span></div>)}</div> : <p className="client-empty">No attendance records have been recorded yet.</p>}</section></div>}</section>;
 }
 
@@ -333,7 +281,7 @@ function ClientIntakeForm({
     <main className="client-portal client-intake-page">
       <header className="client-portal-header"><a aria-label="Go to client portal home" className="client-brand" href="/portal"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></a><button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></header>
       <div className="client-portal-content">
-        <section className="client-intake-hero"><div><p className="eyebrow">WELCOME TO YOUR CLIENT PORTAL</p><h1>Complete your medical intake</h1><p>Before we show your schedule and payment details, please provide this information securely to the camp team.</p></div><FileText size={30} /></section>
+         <section className="client-intake-hero"><div className="client-intake-hero-copy"><p className="eyebrow">WELCOME TO YOUR CLIENT PORTAL</p><h1>Complete your medical intake</h1><p>Help us prepare a safe, personal training experience. This usually takes about five minutes.</p><div className="client-intake-progress" aria-label="Medical intake steps"><span className="client-intake-progress-active">01 Personal details</span><span>02 Emergency contacts</span><span>03 Health review</span><span>04 Consent & documents</span></div></div><div className="client-intake-hero-mark"><FileText size={30} /><small>Secure<br />staff review</small></div></section>
         <form className="client-intake-form" noValidate onSubmit={save}>
           <section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">PERSONAL DETAILS</p><h2>About you</h2></div><UserRound size={18} /></div><div className="client-intake-grid">
             {[["full_legal_name", "Full legal name", "text", true], ["preferred_name", "Preferred name", "text", false], ["date_of_birth", "Date of birth", "date", false], ["phone", "Phone number", "tel", false], ["email", "Email", "email", false], ["bootcamp_or_cohort", "Bootcamp or cohort", "text", false], ["start_date", "Start date", "date", false], ["occupation", "Occupation", "text", false]].map(([name, label, type, required]) => <label key={name as string}>{label as string}{required ? " *" : ""}<input aria-required={Boolean(required)} name={name as string} type={type as string} value={values[name as string] || ""} onChange={(event) => setValue(name as string, event.target.value)} /></label>)}
@@ -436,29 +384,6 @@ export default function ClientPortalPage() {
   useEffect(() => { const timer = window.setTimeout(() => { void loadPortal(); }, 0); return () => window.clearTimeout(timer); }, [client, session]);
 
   useEffect(() => {
-    const brands = Array.from(document.querySelectorAll<HTMLElement>(".client-brand:not(a)"));
-    const goHome = () => { window.location.assign("/portal"); };
-    brands.forEach((brand) => {
-      brand.setAttribute("role", "link");
-      brand.setAttribute("tabindex", "0");
-      brand.setAttribute("aria-label", "Go to client portal home");
-      brand.addEventListener("click", goHome);
-    });
-    const actions = document.querySelector<HTMLElement>(".client-portal-header-actions");
-    const healthLink = actions && !actions.querySelector(".client-health-link") ? document.createElement("a") : null;
-    if (healthLink && actions) {
-      healthLink.className = "secondary-button client-health-link";
-      healthLink.href = "/portal/health";
-      healthLink.textContent = "Health records";
-      actions.insertBefore(healthLink, actions.firstChild);
-    }
-    return () => {
-      brands.forEach((brand) => brand.removeEventListener("click", goHome));
-      healthLink?.remove();
-    };
-  }, []);
-
-  useEffect(() => {
     const summary = document.querySelector<HTMLElement>(".client-summary-grid");
     if (!summary) return;
     const host = document.createElement("div");
@@ -489,7 +414,26 @@ export default function ClientPortalPage() {
     }
     const answers = intakeHealthQuestions.map(([key, question]) => `<tr><td>${escapeReportHtml(question)}</td><td>${escapeReportHtml(intake.health_answers?.[key] || "Not answered")}${intake.health_answers?.[`${key}_details`] ? `<br><small>${escapeReportHtml(intake.health_answers[`${key}_details`])}</small>` : ""}</td></tr>`).join("");
     const report = `<!doctype html><html><head><meta charset="utf-8"><title>Stride Medical Report</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#202020;line-height:1.45;font-size:12px}h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;border-bottom:1px solid #bbb;padding-bottom:5px;margin:22px 0 10px}.brand{font-weight:700;color:#a47a00;letter-spacing:.08em;text-transform:uppercase}.meta{color:#555;margin-bottom:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.field{border-bottom:1px solid #ddd;padding:5px 0}.field b{display:block;font-size:10px;color:#666;text-transform:uppercase}.status{padding:8px;background:#f3f0e7;border:1px solid #d5bf70}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:7px;vertical-align:top}td:first-child{width:68%;font-weight:600}.signature{max-width:280px;max-height:110px;border:1px solid #aaa;margin-top:8px}.footer{margin-top:30px;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:8px}.no-print{margin-top:20px;padding:10px 16px}@media print{.no-print{display:none}}</style></head><body><div class="brand">Stride Camp Manager</div><h1>Medical Intake Report</h1><div class="meta">Generated ${escapeReportHtml(new Date().toLocaleString())}</div><div class="grid"><div class="field"><b>Full legal name</b>${escapeReportHtml(intake.full_legal_name)}</div><div class="field"><b>Preferred name</b>${escapeReportHtml(intake.preferred_name || "—")}</div><div class="field"><b>Date of birth</b>${escapeReportHtml(intake.date_of_birth || "—")}</div><div class="field"><b>Phone</b>${escapeReportHtml(intake.phone || participant.phone || "—")}</div><div class="field"><b>Email</b>${escapeReportHtml(intake.email || participant.email || "—")}</div><div class="field"><b>Blood type</b>${escapeReportHtml(intake.blood_type || "—")}</div><div class="field"><b>Occupation</b>${escapeReportHtml(intake.occupation || "—")}</div><div class="field"><b>Camp / cohort</b>${escapeReportHtml(intake.bootcamp_or_cohort || "—")}</div></div><h2>Emergency contacts</h2><div class="grid"><div class="field"><b>Primary contact</b>${escapeReportHtml(intake.emergency_contact_1_name)} · ${escapeReportHtml(intake.emergency_contact_1_phone)}</div><div class="field"><b>Secondary contact</b>${escapeReportHtml(intake.emergency_contact_2_name || "—")} · ${escapeReportHtml(intake.emergency_contact_2_phone || "—")}</div></div><h2>Medical information</h2><table>${answers}</table><div class="field"><b>Other medical conditions</b>${escapeReportHtml(intake.other_medical_conditions || "None recorded")}</div><h2>Consent and review</h2><div class="status"><b>Consent accepted:</b> ${intake.consent_accepted ? "Yes" : "No"}<br><b>Submitted:</b> ${escapeReportHtml(intake.submitted_at || "Not submitted")}<br><b>Medical clearance:</b> ${escapeReportHtml(intake.medical_clearance_status)}${intake.medical_clearance_notes ? `<br><b>Review note:</b> ${escapeReportHtml(intake.medical_clearance_notes)}` : ""}</div><h2>Digital signature</h2>${signatureUrl ? `<img class="signature" src="${escapeReportHtml(signatureUrl)}" alt="Client digital signature">` : "<p>Signature image is not available.</p>"}<p><b>Consent documents:</b> ${intake.documents_submitted_at ? `Submitted ${escapeReportHtml(intake.documents_submitted_at)}. Signature and ID documents are retained securely by Stride Camp Manager.` : "Not submitted."}</p><div class="footer">Confidential personal and medical information. Handle securely.</div><button class="no-print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
-    reportWindow.document.write(enhanceMedicalReportHtml(report.replace("</div><h2>Digital signature</h2>", `<br><br><b>Client medical information agreement:</b><br>${escapeReportHtml(medicalConsentAgreement)}</div><h2>Digital signature</h2>`)));
+    reportWindow.document.write(buildMedicalReportHtml(intake, {
+      id: participant.id,
+      firstName: participant.first_name,
+      lastName: participant.last_name,
+      email: participant.email || "",
+      phone: participant.phone || "",
+      dateOfBirth: "",
+      guardianName: "",
+      guardianEmail: "",
+      emergencyName: "",
+      emergencyPhone: "",
+      bloodType: "",
+      allergies: "",
+      conditions: "",
+      medications: "",
+      medicalNotes: "",
+      archivedAt: "",
+      monthlyFeeOverride: null,
+      monthlyFeeReason: "",
+    }, signatureUrl, ""));
     reportWindow.document.close();
   }
 
@@ -512,11 +456,6 @@ export default function ClientPortalPage() {
   const campById = useMemo(() => new Map(camps.map((camp) => [camp.id, camp])), [camps]);
   const upcoming = useMemo(() => sessions.filter((item) => item.status !== "cancelled" && new Date(item.starts_at) >= new Date()).slice(0, 8), [sessions]);
   const nextSession = upcoming[0];
-  const latestVital = vitals[vitals.length - 1];
-  const maxWeight = Math.max(...vitals.map((item) => Number(item.weight_kg) || 0), 1);
-  const submittedAnswers = intake ? intakeHealthQuestions
-    .map(([key]) => ({ key, answer: intake.health_answers?.[key], details: intake.health_answers?.[`${key}_details`] }))
-    .filter((item) => item.answer) : [];
 
   if (loading) return <main className="client-auth-screen"><div className="auth-loading"><Activity size={22} />Loading your portal…</div></main>;
   if (!client) return <main className="client-auth-screen"><section className="client-auth-card"><h1>Client portal unavailable</h1><p>Supabase authentication is not configured.</p></section></main>;
@@ -524,7 +463,7 @@ export default function ClientPortalPage() {
   if (busy) return <main className="client-auth-screen"><div className="auth-loading"><Activity size={22} />Loading your details…</div></main>;
    if (participant && (editingIntake || !intake?.submitted_at || !intake.consent_accepted || intake.medical_clearance_status === "required" || intake.medical_clearance_status === "rejected")) return <ClientIntakeForm client={client} session={session} participant={participant} existing={intake} onSaved={() => { setEditingIntake(false); void loadPortal(); }} />;
   if (error && !participant) return <main className="client-auth-screen"><section className="client-auth-card"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><h1>{portalRequest?.status === "pending" ? "Your profile is awaiting approval" : "Create your client profile"}</h1>{portalRequest?.status === "pending" ? <><p>Your request was submitted for review. Staff will confirm the correct client record before your schedule and payment details appear.</p><p className="client-auth-note">Submitted mobile: {portalRequest.phone}</p></> : <><p>Enter your details so staff can safely identify the correct existing client record. Your account will not be linked automatically.</p><form className="auth-form" onSubmit={submitPortalRequest}><label>First name<input autoFocus name="first_name" required /></label><label>Last name <span className="optional-label">Optional</span><input name="last_name" /></label><label>Mobile number<input name="phone" required type="tel" placeholder="Your camp phone number" /></label><label>Date of birth <span className="optional-label">Optional</span><input name="date_of_birth" type="date" /></label><label>Blood type <span className="optional-label">Optional</span><select defaultValue="" name="blood_type"><option value="">Select</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((item) => <option key={item}>{item}</option>)}</select></label><label>Medical notes <span className="optional-label">Optional</span><textarea name="medical_conditions" placeholder="Anything the camp team should know" /></label><label>Emergency contact <span className="optional-label">Optional</span><input name="emergency_contact_name" /></label><label>Emergency phone <span className="optional-label">Optional</span><input name="emergency_contact_phone" type="tel" /></label>{error && <p className="auth-error" role="alert">{error}</p>}{notice && <p className="auth-message" role="status">{notice}</p>}<button className="primary-button auth-submit" disabled={saving} type="submit">{saving ? "Sending…" : "Send for staff approval"}<ArrowRight size={16} /></button></form></>}<button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></section></main>;
-  if (!participant || !profile) return null;
+   if (!participant || !profile) return <main className="client-auth-screen"><section className="client-auth-card"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><h1>Profile unavailable</h1><p>We could not load your linked client profile. Your account is still signed in, but the portal data is not ready.</p>{error && <p className="auth-error" role="alert">{error}</p>}<button className="primary-button auth-submit" onClick={() => void loadPortal()} type="button">Try again<ArrowRight size={16} /></button><button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></section></main>;
 
   return <main className="client-portal"><header className="client-portal-header"><div className="client-brand"><span className="brand-mark"><Activity size={19} /></span><span>stride<span className="brand-light">camp</span></span></div><div className="client-portal-header-actions"><button className="secondary-button" onClick={() => setEditingIntake(true)} type="button"><FileText size={15} />Update medical intake</button><button className="secondary-button" onClick={() => void client.auth.signOut()} type="button"><LogOut size={15} />Sign out</button></div></header><div className="client-portal-content"><div className="client-welcome"><div><p className="eyebrow">YOUR CLIENT PORTAL</p><h1>Hi, {participant.first_name}</h1><p>Here’s your upcoming camp information.</p></div><span className="client-avatar"><UserRound size={22} /></span></div>{error && <p className="camp-alert camp-alert-error" role="alert">{error}</p>}{notice && <p className="camp-alert camp-alert-success" role="status">{notice}</p>}<section className="client-summary-grid"><article className="client-summary-card"><span className="client-summary-icon"><CalendarDays size={18} /></span><div><small>NEXT SESSION</small><strong>{nextSession ? dateLabel(nextSession.starts_at) : "No upcoming session"}</strong><span>{nextSession ? nextSession.title : "Check back for updates"}</span></div></article><article className="client-summary-card"><span className="client-summary-icon"><Clock3 size={18} /></span><div><small>TIME</small><strong>{nextSession ? timeLabel(nextSession.starts_at) : "—"}</strong><span>{nextSession?.location || (nextSession ? campById.get(nextSession.camp_id)?.location : "") || ""}</span></div></article><article className="client-summary-card"><span className="client-summary-icon"><CheckCircle2 size={18} /></span><div><small>PAYMENT STATUS</small><strong>{registrations.some((item) => item.payment_status === "paid") ? "Paid" : "Payment due"}</strong><span>{registrations.length ? `${registrations.length} enrollment${registrations.length === 1 ? "" : "s"}` : "No active enrollment"}</span></div></article></section><div className="client-portal-grid"><section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">SCHEDULE</p><h2>Your sessions</h2></div><CalendarDays size={18} /></div>{upcoming.length ? <div className="client-session-list">{upcoming.map((item) => <article className="client-session-row" key={item.id}><div className="client-session-date"><strong>{new Date(item.starts_at).getDate()}</strong><span>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(item.starts_at))}</span></div><div><strong>{item.title}</strong><span>{dateLabel(item.starts_at)} · {timeLabel(item.starts_at)}–{timeLabel(item.ends_at)}</span><small>{item.location || campById.get(item.camp_id)?.name || "Camp session"}</small></div></article>)}</div> : <p className="client-empty">No upcoming sessions are scheduled for you.</p>}</section><section className="client-portal-panel"><div className="client-panel-heading"><div><p className="eyebrow">PAYMENTS</p><h2>Your payment status</h2></div></div>{payments.length ? <div className="client-payment-list">{payments.slice(0, 6).map((payment) => <div className="client-payment-row" key={payment.id}><div><strong>{campById.get(payment.camp_id)?.name || "Camp payment"}</strong><span>{payment.billing_month}</span></div><div><strong>{money(payment.amount)}</strong><span className={`client-payment-status client-payment-${payment.status}`}>{payment.status}</span></div></div>)}</div> : <p className="client-empty">No monthly payment records are available.</p>}</section></div><section className="client-portal-panel client-profile-panel"><div className="client-panel-heading"><div><p className="eyebrow">YOUR DETAILS</p><h2>Personal and medical information</h2><p>Keep your information current for the camp team.</p></div><UserRound size={18} /></div><form className="client-profile-form" onSubmit={saveProfile}><label>Phone<input defaultValue={profile.phone ?? participant.phone ?? ""} name="phone" type="tel" /></label><label>Date of birth<input defaultValue={profile.date_of_birth ?? ""} name="date_of_birth" type="date" /></label><label>Blood type<select defaultValue={profile.blood_type ?? ""} name="blood_type"><option value="">Select</option>{["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((item) => <option key={item}>{item}</option>)}</select></label><label>Allergies<textarea defaultValue={profile.allergies ?? ""} name="allergies" /></label><label>Medical conditions<textarea defaultValue={profile.medical_conditions ?? ""} name="medical_conditions" /></label><label>Medications<textarea defaultValue={profile.medications ?? ""} name="medications" /></label><label>Emergency contact name<input defaultValue={profile.emergency_contact_name ?? ""} name="emergency_contact_name" /></label><label>Emergency contact phone<input defaultValue={profile.emergency_contact_phone ?? ""} name="emergency_contact_phone" type="tel" /></label><label className="client-profile-wide">Additional medical notes<textarea defaultValue={profile.medical_notes ?? ""} name="medical_notes" /></label><div className="client-profile-actions"><span>{profile.updated_at ? `Last updated ${dateLabel(profile.updated_at)}` : "Only you and the camp team can see these details."}</span><button className="primary-button" disabled={saving} type="submit"><Save size={15} />{saving ? "Saving…" : "Save details"}</button></div></form></section></div></main>;
 }
